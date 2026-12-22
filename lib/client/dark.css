@@ -14,7 +14,7 @@ body.os-dark, body.os-dark .region, body.os-dark .container { background-color: 
 html:has(body.os-dark) { background: #0f141b; }
 
 /* ---------- shared: cards, popups, chips ---------- */
-body.os-dark :is(.hd-card, .lp-root, .ch-root, .ml-root, .fd-root, .wg-root, .os-pop, .osl-modal, .ost-panel, .calendar-editor-modal, .osp-sheet, .osu-card, .oe-card) {
+body.os-dark :is(.hd-card, .lp-root, .ch-root, .ml-root, .fd-root, .wg-root, .os-pop, .osl-modal, .ost-panel, .calendar-editor-modal, .osp-sheet, .osu-card, .oe-card, .ocm-card) {
   background: var(--dk-card) !important; color: var(--dk-text); box-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 28px rgba(0, 0, 0, .35);
 }
 body.os-dark :is(.hd-card-label, .lp-title, .ch-title, .ml-title, .fd-title, .os-pop-title, .osl-title, .ost-title, .osp-title, .os-ag-title, .event-view-title, .event-edit-header h2) { color: var(--dk-text) !important; }
@@ -180,8 +180,8 @@ body.os-dark :is(.wg-card) { background: var(--dk-tile) !important; color: var(-
 body.os-dark :is(.wg-sub, .wg-small, .wg-card-title, .wg-nums span) { color: var(--dk-muted) !important; }
 body.os-dark :is(.wg-title, .wg-big, .wg-nums b) { color: var(--dk-text) !important; }
 body.os-dark .wg-bar { background: #4a5568 !important; }
-body.os-dark :is(.oe-title) { color: var(--dk-text) !important; }
-body.os-dark :is(.oe-sub, .oe-msg) { color: var(--dk-muted) !important; }
+body.os-dark :is(.oe-title, .ocm-title) { color: var(--dk-text) !important; }
+body.os-dark :is(.oe-sub, .oe-msg, .ocm-status, .ocm-sub) { color: var(--dk-muted) !important; }
 body.os-dark .oe-key { background: var(--dk-raise) !important; color: var(--dk-text) !important; }
 body.os-dark .osu-qr { background: #fff; border-radius: 14px; }
 body.os-dark :is(.osu-card h2, .osu-steps, .osu-code span) { color: var(--dk-text) !important; }

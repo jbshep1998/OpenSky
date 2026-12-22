@@ -234,3 +234,7 @@ ol.steps li { margin: 4px 0; }
   .sheet-back.show .sheet { opacity: 1; }
   .sheet .grab { display: none; }
 }
+
+/* ---------- cameras: the test picture ---------- */
+.cam-shot img { display: block; max-width: 100%; max-height: 300px; margin: 12px auto 0; border-radius: 14px; }
+.cam-shot .hint { text-align: center; }

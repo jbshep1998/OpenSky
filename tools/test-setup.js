@@ -186,6 +186,47 @@ function burst(n) {
     !seen.some((t) => t.includes(REFRESH) || t.includes("sl.testers-access")) && r.status !== 401 && !JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8")).dropbox.refreshToken, { answers: seen.length, after: r.status });
   dbx.close();
 
+  // c1-c8 cameras: the address (it holds a private token) is saved on the Pi, tested from the phone, never sent back
+  const CAM_TOKEN = "TestersDoorToken9x", printed = [], realLog = console.log, realErr = console.error;
+  console.error = console.log = (...a) => { printed.push(a.join(" ")); if (/^(PASS|FAIL|NOTE)/.test(String(a[0]))) realLog(...a); };
+  const answers = [];
+  const ccall = async (...a) => { const x = await call(...a); answers.push(JSON.stringify(x.body)); return x; };
+  const has = (c, a) => require("child_process").spawnSync(c, a, { stdio: "ignore" }).status === 0;
+  const stream = has("ffmpeg", ["-version"]) && has("openssl", ["version"]);
+  if (!stream) console.log("NOTE  ffmpeg or openssl isn't on this computer: the camera picture checks were skipped");
+  const cam = stream ? await require("./fixtures/rtsp-camera.js")({ port: 0, token: CAM_TOKEN, secure: true, size: "600x800" }) : null;
+  const camUrl = `rtsps://127.0.0.1:${cam ? cam.port : 9}/${CAM_TOKEN}?enableSrtp`;
+  const isPicture = (x) => x.status === 200 && /^data:image\/jpeg;base64,\/9j\//.test(x.body.picture || "");
+  ok("c1 an unpaired phone can't test a camera", (await ccall("POST", "/api/camera/test", { url: camUrl })).status === 401 && (!cam || cam.seen.plays === 0));
+  const camSettings = { ...settings, pages: ["home", "front-door"], cameras: { "front-door": { title: "Front Door" } } };
+  r = await ccall("POST", "/api/save", { settings: camSettings, secrets: { "cameras.front-door.url": camUrl } }, as);
+  let cs = JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));
+  ok("c2 the camera's address is saved in secrets.json only; the answer just names it",
+    r.status === 200 && cs.cameras["front-door"].url === camUrl && r.body.secretsSet.includes("cameras.front-door.url") && !fs.readFileSync(process.env.OPENSKY_SETTINGS, "utf8").includes(CAM_TOKEN), r.status);
+  r = await ccall("GET", "/api/state", undefined, as);
+  ok("c3 GET /api/state never returns the address", r.status === 200 && r.body.secretsSet.includes("cameras.front-door.url") && !/rtsp|TestersDoorToken/i.test(JSON.stringify(r.body)), r.body.shown);
+  if (cam) {
+    r = await ccall("POST", "/api/camera/test", { url: camUrl }, as);
+    ok("c4 test a typed address → a picture", isPicture(r), r.status);
+    r = await ccall("POST", "/api/camera/test", { key: "front-door" }, as);
+    ok("c5 test a saved camera by its name → a picture", isPicture(r), r.status);
+    const both = await Promise.all([ccall("POST", "/api/camera/test", { url: camUrl }, as), ccall("POST", "/api/camera/test", { url: camUrl }, as)]);
+    ok("c6 one test at a time: a second one is told to wait, and the next works again",
+      JSON.stringify(both.map((x) => x.status).sort()) === "[200,429]" && isPicture(await ccall("POST", "/api/camera/test", { key: "front-door" }, as)), both.map((x) => x.status));
+    r = await ccall("POST", "/api/camera/test", { url: camUrl.replace(CAM_TOKEN, "NotTheRightToken42") }, as);
+    ok("c7 a refused address → 400 with a plain message, without the address", r.status === 400 && /doesn't know this address/.test(r.body.error) && !/rtsp:|rtsps:|NotTheRight/.test(r.body.error.replace("rtsp:// or", "")), r.body);
+  }
+  const badOnes = [{ url: "http://192.168.1.9/SecretPath123" }, { url: "rtsp://h/SecretPath123 -x" }, { key: "attic" }, { key: "__proto__" }, { key: "../x" }, {}];
+  const res = [];
+  for (const b of badOnes) res.push(await ccall("POST", "/api/camera/test", b, as));
+  ok("c7b not an RTSP address / no such camera → 400, the message without what was typed", res.every((x) => x.status === 400 && /starts with rtsp/.test(x.body.error) && !x.body.error.includes("SecretPath")), res.map((x) => x.status));
+  r = await ccall("POST", "/api/save", { settings, secrets: { "cameras.front-door": null } }, as);
+  cs = JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));
+  ok("c8 removing a camera removes its address; other secrets kept", r.status === 200 && !(cs.cameras || {})["front-door"] && cs.lists.todoist.token === "tok-testers-123", cs.cameras);
+  console.log = realLog; console.error = realErr;
+  ok("c9 the camera's token is in no answer and nothing printed", !answers.concat(printed).join("\n").includes(CAM_TOKEN), { answers: answers.length, printed: printed.length });
+  if (cam) cam.close();
+
   // 17-27 the settings password: sign in from a computer on the home network, kept while setup is closed
   const PW = "Testers-pass-2026", PW2 = "Testers-new-2027";
   const secretsNow = () => JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));

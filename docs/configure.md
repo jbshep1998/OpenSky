@@ -138,6 +138,46 @@ pick an icon, optionally lock it with a PIN, then **Restart now**. Edit or remov
   With a PIN, the page asks for it **every time** it's opened; leaving the page, the screen going to sleep or the
   auto-return to Home lock it again. Five wrong PINs in a row → a 30-second pause.
 
+## Cameras (doorbell, UniFi Protect…)
+A doorbell or another camera can be a page of its own, with a live picture when you open it.
+
+**Easiest:** phone setup, or the same settings page on a computer → **Cameras** → **Add a camera**. Type a button label
+(e.g. *Front Door*) and the camera's address, tap **Test the camera**, then **Add**. Save with **Finish** (on a computer
+with a settings password: **Save and update screen**).
+
+**UniFi Protect:**
+1. Open the doorbell in Protect → **Settings** → **Share Livestream**.
+2. Turn on **Enable Secure RTSPS Output**.
+3. Pick **Medium** and copy the `rtsps://` address (port 7441).
+4. Paste it as it is, including `?enableSrtp` at the end (OpenSky takes that off).
+
+The menu names can differ between Protect versions.
+
+- The address goes to the Protect console, not to the doorbell, so the Pi must be able to reach the console (with
+  separate VLANs you may need a firewall rule). Turning the output off and on again makes a new address.
+- Treat the address like a password: anyone who has it and can reach the console may be able to watch.
+- *Medium* is suggested because the Pi converts the video itself. *High* works too, but uses more of the Pi.
+
+**Any other RTSP camera:** use the address from its manual, usually something like
+`rtsp://user:password@192.168.1.60:554/…`.
+
+**The Pi needs ffmpeg:** `sudo apt install ffmpeg` (the installer offers it when a camera is set up).
+
+The camera only streams while its page is open: leaving the page, the return to Home and the screen going to sleep
+stop it, and after 5 minutes without a touch it pauses (**Keep watching** starts it again). There's no sound, no
+talking back, no recording, and nothing pops up when someone rings.
+
+**By hand,** in `opensky.json`:
+```json
+"pages": ["home", "calendar", "lists", "front-door", "timer"],
+"cameras": { "front-door": { "title": "Front Door" } }
+```
+and the address in `secrets.json`:
+```json
+"cameras": { "front-door": { "url": "rtsps://192.168.1.1:7441/…" } }
+```
+`icon` is optional (default `camera`). An address written in `opensky.json` is ignored.
+
 ## Weather
 ```json
 "weather": { "provider": "open-meteo" }

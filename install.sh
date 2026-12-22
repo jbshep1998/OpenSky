@@ -155,6 +155,11 @@ if [ ! -f "$CONFIG/secrets.json" ]; then
 fi
 chmod 600 "$CONFIG/secrets.json"
 mkdir -p "$HOME/Pictures"
+# camera pages play through ffmpeg: only for families that have one
+if ! command -v ffmpeg >/dev/null && python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("cameras") else 1)' "$CONFIG/opensky.json" 2>/dev/null \
+  && ask "Install ffmpeg, so your camera can show on the screen? (needs sudo)" y; then
+  sudo apt-get install -y -q ffmpeg && ok "ffmpeg ready (for cameras)" || warn "Couldn't install ffmpeg — cameras won't show until you run: sudo apt install ffmpeg"
+fi
 
 # ---------------------------------------------------------------- the `opensky` command
 mkdir -p "$HOME/.local/bin"

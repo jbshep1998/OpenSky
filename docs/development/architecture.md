@@ -44,6 +44,7 @@ opensky/
 | MMM-OpenSky-Settings ✅ | the reference build's settings module | panel on `OPENSKY_SETTINGS_OPEN`; `config/device.json`; brightness: sysfs backlight → ddcutil → software dim; wpctl volume; sleep schedule drives the Sidebar (`OPENSKY_SLEEP`/`OPENSKY_WAKE`); `OPENSKY_DRY_RUN=1` in tests |
 | MMM-OpenSky-WordGame ✅ | MMM-Wordle | page `wordgame`; words/ from SCOWL (licence in words/SCOWL-COPYRIGHT.txt); daily word = NYT (default, `OPENSKY_NYT_URL` in tests) or answers[days since 2026-01-01] (backup / `source: "opensky"`); the answer never reaches the page before the game ends; `config/wordgame.json` |
 | MMM-OpenSky-Embed ✅ | MMM-EmbedURL + MMM-Finance ideas | one instance per `embeds.<key>` page, told apart by the class `opensky-embed-<key>` (MMM-pages matches classes); `<webview>` (electronOptions.webviewTag); PIN in secrets.json checked by the node helper (timing-safe, 5 tries → 30 s); config.js only learns whether a PIN exists + its length |
+| MMM-OpenSky-Camera ✅ | — | one instance per `cameras.<key>` page, told apart by the class `opensky-camera-<key>`; live pictures from `lib/camera.js` (see *Cameras*) |
 | MMM-OpenSky-Music ✅ (add-on) | — | page `music`; `lib/music.js` reads what's playing from go-librespot's API (Spotify Connect, `OPENSKY_SPOTIFY_API`) and shairport-sync's MPRIS on the session bus via `busctl` (AirPlay, `OPENSKY_BUSCTL` in tests), polls 1 s while shown or playing; buttons go back the same way; the volume slider is Settings' (`OPENSKY_VOLUME_SET` / `OPENSKY_VOLUME`); other speakers = Home Assistant media players (`music.speakers`, `/api/states/<entity>`, `media_player.*` services, cover art fetched by the helper → data: URL, token never on the page) as tabs; the shown tab: tapped › playing › still paused › first |
 | MMM-OpenSky-Keyboard ✅ | MMM-Keyboard (heavily modified fork) | own, dependency-free: follows focus (text boxes only), hides when the box goes away (MutationObserver — Chromium sends no focus event when a focused node is removed), `body.kb-open` moves popups up |
 
@@ -65,6 +66,15 @@ files.metadata.read + files.content.read/write; `secrets.json → dropbox { appK
 backups (make() and restore() both keep it). Files: `/OpenSky-backups/opensky-backup-YYYY-MM-DD.json` in the app
 folder, replaced per day; old ones removed after the upload. Node helper routes `/api/dropbox/*` in
 MMM-OpenSky-Setup; user guide: [dropbox-backup.md](../dropbox-backup.md).
+
+## Cameras (lib/camera.js)
+The screen can't play RTSP, so ffmpeg turns the stream into JPEG pictures (no sound), sent to the page over the
+module's socket. One picture is in flight at a time: the page answers `OS_CAM_SHOWN` after drawing it and gets the
+newest one next, so a slow screen never falls behind. The stream stops when the page is left, the screen sleeps, or
+the page stops answering. The address is only in `secrets.json → cameras.<key>.url` and never reaches the page;
+ffmpeg's own messages are never logged because they contain it (they're sorted into `REASONS`). `enableSrtp` is taken
+off UniFi Protect addresses. Phone setup's test is `POST /api/camera/test` (one picture). Tests: `OPENSKY_FFMPEG`
+points at another ffmpeg; `tools/fixtures/rtsp-camera.js` is a stand-in camera.
 
 ## Phone setup (MMM-OpenSky-Setup)
 The node helper runs a plain `http` server on 0.0.0.0:`setup.port` (8090) **only while the pairing card is open**

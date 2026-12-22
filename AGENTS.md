@@ -28,6 +28,7 @@ MagicMirror². This file is the entry point; read it first, then the docs it poi
 |---|---|
 | The user's settings + data (back this up) | `~/OpenSky/config/`: `opensky.json`, `secrets.json` (chmod 600), `device.json` (Settings panel), `local-calendar.json`, `lists.json`, `calendar-cache/` |
 | Dropbox backup sign-in (if connected) | `secrets.json → dropbox` (App key + refresh token); never in a backup. Guide: `docs/dropbox-backup.md` |
+| Camera addresses (private) | `secrets.json → cameras.<key>.url`; the pages are in `opensky.json → cameras`. Needs `ffmpeg`. Guide: `docs/configure.md` (Cameras) |
 | Runtime (re-creatable by `./install.sh`) | `~/.local/share/opensky/`: `MagicMirror/` (pinned tag, OpenSky linked in by `tools/link-mm.sh`), `node/` (only if the system Node is too old), `venv/` |
 | Services | systemd **user** units `opensky.service` (Electron) + `opensky-calendar.service` (CalDAV helper); started by `~/.config/autostart/opensky.desktop` |
 | Commands | `opensky status · logs · check · restart · edit · secrets · update` (`tools/opensky`) |

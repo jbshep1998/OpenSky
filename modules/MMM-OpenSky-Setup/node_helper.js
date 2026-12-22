@@ -21,6 +21,7 @@
  *   Outlook sign-in (device code): GET /api/outlook → {signedIn} · POST /api/outlook/start {clientId, tenant?} → {code, link}
  *     · POST /api/outlook/poll → {waiting} | {calendars} · GET /api/outlook/calendars
  *   GET /api/music/speakers → {speakers: [{id, name, state}]} (Home Assistant media players, for the Music page)
+ *   POST /api/camera/test {url} or {key} (a saved camera) → {picture: data URL} (one picture, to check the address)
  *   Photos in the Pi's folder: GET /api/photos → {folder, photos: [{id, name, size}]} · GET /api/photos/<id> (the image)
  *     · POST /api/photos?name= (the raw image as the body) · POST /api/photos/delete {id}
  *   Chores (lib/chores.js) come with GET /api/state ({chores, rewards, icons}) and are saved with POST /api/save
@@ -46,6 +47,7 @@ const photos = require(path.join(global.root_path || process.cwd(), "modules", "
 const music = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "music.js"));
 const chores = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "chores.js"));
 const meals = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "meals.js"));
+const camera = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "camera.js"));
 const access = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "setup-access.js"));
 
 const DRY = process.env.OPENSKY_DRY_RUN === "1";
@@ -68,7 +70,7 @@ const STATIC = {
 const CODE_MINUTES = 10, IDLE_MINUTES = 30;
 const REMEMBER_DAYS = 30, SESSION_HOURS = 12;   // how long a password sign-in lasts (with / without "stay signed in")
 // secrets the phone may set (dotted paths under these)
-const SECRET_ROOTS = ["food.google.", "weather.openweathermap.", "lists.todoist.", "homeassistant.", "photos.immich.", "calendar.sources.", "calendar.caldav.", "embeds."];
+const SECRET_ROOTS = ["food.google.", "weather.openweathermap.", "lists.todoist.", "homeassistant.", "photos.immich.", "calendar.sources.", "calendar.caldav.", "embeds.", "cameras."];
 
 // the Music add-on's speakers, installed by `opensky addon music` (tests: OPENSKY_MUSIC_INSTALLED=spotify,airplay)
 function musicInstalled() {
@@ -413,6 +415,17 @@ module.exports = NodeHelper.create({
       console.log("[OpenSky] phone setup: settings saved");
       this.sendSocketNotification("OS_SETUP_SAVED", {});
       return this.send(res, 200, { ok: true, rev: revision(), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), chores: chores.list(), meals: { saved: meals.read().saved } });
+    }
+
+    if (url.pathname === "/api/camera/test" && req.method === "POST") {
+      const { url: typed, key } = await this.body(req);
+      const address = typed || (/^[a-z][a-z0-9-]{0,30}$/.test(key || "") && readJson(SECRETS, {})?.cameras?.[key]?.url);
+      if (this.cameraTest) return this.send(res, 429, { error: "Still checking — wait a moment" });
+      this.cameraTest = true;
+      try {
+        const jpeg = await camera.snapshot(address);
+        return this.send(res, 200, { picture: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
+      } catch (e) { return this.send(res, 400, { error: e.message }); } finally { this.cameraTest = false; }
     }
 
     if (url.pathname === "/api/geocode" && req.method === "GET") {

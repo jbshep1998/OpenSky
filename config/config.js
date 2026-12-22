@@ -292,6 +292,21 @@ for (const [key, e] of Object.entries(embeds)) {
   }];
 }
 
+// Cameras (RTSP: a doorbell, UniFi Protect…): any key in opensky.json → cameras, listed in pages. The address is private
+// (secrets.json → cameras.<key>.url) and never used here.
+const cameras = (s.cameras && typeof s.cameras === "object") ? s.cameras : {};
+for (const [key, c] of Object.entries(cameras)) {
+  if (PAGES[key] || !/^[a-z][a-z0-9-]{0,30}$/.test(key) || !c) continue;
+  if (c.url) console.error(`[OpenSky] cameras.${key}.url belongs in secrets.json, not in ${settingsFile} — ignored`);
+  PAGE_INFO[key] = { label: String(c.title || key), icon: c.icon || "camera" };
+  PAGES[key] = () => [{
+    module: "MMM-OpenSky-Camera",
+    classes: `opensky-camera-${key}`,   // MMM-pages tells camera pages apart by this class
+    position: "fullscreen_above",
+    config: { key, title: PAGE_INFO[key].label }
+  }];
+}
+
 const pages = (Array.isArray(s.pages) && s.pages.length ? s.pages : ["home", "timer"]).filter((p) => {
   if (PAGES[p]) return true;
   console.error(`[OpenSky] unknown page "${p}" in ${settingsFile} — skipped`);

@@ -280,7 +280,7 @@ module.exports = NodeHelper.create({
   sendPrefs(extra = {}) {
     const s = this.readSettings();
     const names = { home: "Home", calendar: "Calendar", lists: "Lists", chores: "Chores", meals: "Meals", food: "Food", wordgame: "Word Game", timer: "Timer", music: "Music" };
-    for (const [k, e] of Object.entries(s.embeds || {})) names[k] = (e && e.title) || k;
+    for (const [k, e] of [...Object.entries(s.embeds || {}), ...Object.entries(s.cameras || {})]) names[k] = (e && e.title) || k;
     const pages = Array.isArray(s.pages) ? s.pages.filter((p) => names[p]) : ["home", "timer"];
     this.sendSocketNotification("OS_SET_PREFS", {
       pages, names,
@@ -350,7 +350,7 @@ module.exports = NodeHelper.create({
       key = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "web";
       if (/^[^a-z]/.test(key)) key = `web-${key}`;
       const taken = ["home", "calendar", "lists", "wordgame", "timer", "settings"];
-      while (s.embeds[key] || taken.includes(key)) key += "-2";
+      while (s.embeds[key] || (s.cameras || {})[key] || taken.includes(key)) key += "-2";
       s.pages.splice(Math.max(1, s.pages.length - (s.pages[s.pages.length - 1] === "timer" ? 1 : 0)), 0, key);
     }
     const old = s.embeds[key] || {}, oldSec = sec.embeds[key] || {};
