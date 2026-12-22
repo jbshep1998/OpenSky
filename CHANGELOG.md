@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Settings from a computer on the home network:** set a password under phone setup → Sign-in and access, then open the
+  setup address from a Mac or PC on your Wi-Fi and sign in (the code on the screen still works; turn it off there).
 - **Documentation website:** [cosmojm.github.io/OpenSky](https://cosmojm.github.io/OpenSky/) — the docs with a menu,
   search-friendly pages and a phone layout (thanks @chelming, #13 / #14). The phone setup's Google and Outlook guides
   link there.

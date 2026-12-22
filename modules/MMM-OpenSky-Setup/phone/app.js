@@ -14,6 +14,8 @@
   let pending = {};          // secret changes to send: path → value | null (remove)
   let info = {};             // { presets, timezone, service }
   let dirty = false, saved = false, busy = false;
+  let rev = "";              // which opensky.json this page loaded
+  let current = location.hash.slice(1) || "family";   // the section shown on a wide screen
 
   /* ---------------- tiny helpers ---------------- */
   function el(tag, attrs = {}, ...kids) {
@@ -67,6 +69,9 @@
   const change = () => { dirty = true; saved = false; renderBar(); };
   const setSecret = (p, v) => { pending[p] = v; change(); };
   const isSet = (p) => (p in pending ? pending[p] !== null && pending[p] !== "" : secretsSet.has(p) || [...secretsSet].some((x) => x.startsWith(p + ".")));
+
+  const WIDE = "(min-width: 900px)";
+  const wide = () => matchMedia(WIDE).matches;
 
   let toastTimer;
   function toast(msg, kind = "") {
@@ -149,8 +154,36 @@
     return close;
   }
 
+  /* ---------------- sign in with the settings password ---------------- */
+  async function showPair(err) {
+    let password = false;
+    try { password = (await (await fetch("/api/access")).json()).password; } catch (e) { /* the code page says what's wrong */ }
+    if (password) showSignIn(); else showCode(err);
+  }
+
+  function showSignIn() {
+    const input = el("input", { type: "password", class: "input", autocomplete: "current-password", "aria-label": "Password" });
+    const remember = el("input", { type: "checkbox", checked: true });
+    const msg = el("p", { class: "pair-msg", role: "alert" });
+    const form = el("form", { class: "signin", onsubmit: async (e) => {
+      e.preventDefault();
+      if (!input.value || busy) return;
+      busy = true;
+      try { await api("POST", "/api/login", { password: input.value, remember: remember.checked }); busy = false; load(); }
+      catch (x) { busy = false; msg.textContent = x.message; msg.className = "pair-msg bad"; input.select(); }
+    } }, field("Password", input), el("label", { class: "check" }, remember, "Stay signed in on this computer"), msg,
+      el("button", { type: "submit", class: "btn primary block" }, "Sign in"));
+    $app.replaceChildren(el("div", { class: "pair" },
+      el("img", { class: "brand-icon", src: "icon.png", alt: "OpenSky" }),
+      el("h1", {}, "OpenSky settings"),
+      el("p", { class: "lead" }, "Enter your settings password."),
+      form,
+      el("button", { type: "button", class: "link", onclick: () => showCode() }, "Forgot it? Use the code on the screen")));
+    input.focus();
+  }
+
   /* ---------------- pairing ---------------- */
-  function showPair(err) {
+  function showCode(err) {
     $app.innerHTML = "";
     const input = el("input", { class: "code-input", inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", autocomplete: "one-time-code", "aria-label": "Pairing code" });
     const boxes = el("div", { class: "code-boxes", onclick: () => input.focus() });
@@ -179,7 +212,7 @@
   async function load() {   // (returns a promise; the backup restore waits on it)
     try {
       const d = await api("GET", "/api/state");
-      S = d.settings; secretsSet = new Set(d.secretsSet || []); shown = d.shown || {}; pending = {}; info = d; dirty = false; saved = false;
+      S = d.settings; rev = d.rev || ""; secretsSet = new Set(d.secretsSet || []); shown = d.shown || {}; pending = {}; info = d; dirty = false; saved = false;
       CH = d.chores && Array.isArray(d.chores.chores) ? d.chores : { chores: [], rewards: {}, icons: {} }; chDirty = false; renames = [];
       ML = d.meals && Array.isArray(d.meals.saved) ? d.meals : { saved: [] }; mlDirty = false;
       speak();
@@ -193,16 +226,26 @@
     } catch (e) { if (!/pair/i.test(e.message)) $app.replaceChildren(el("div", { class: "pair" }, el("h1", {}, "Couldn't load"), el("p", { class: "lead" }, e.message), el("button", { class: "btn primary big", onclick: load }, "Try again"))); }
   }
 
+  const NAV = [["Your screen", [["family", "Family"], ["calendars", "Calendars"], ["lists", "Lists"], ["chores", "Chores"], ["meals", "Meals"], ["food", "Food"], ["photos", "Photos"]]],
+    ["Display", [["pages", "Pages"], ["web", "Web pages"], ["extras", "Extras"]]],
+    ["System", [["backup", "Backup"], ["access", "Sign-in and access"]]]];
+  function showSection(id) {
+    current = NAV.some(([, items]) => items.some(([k]) => k === id)) ? id : "family";
+    document.querySelectorAll(".card").forEach((c) => c.classList.toggle("current", c.id === current));
+    document.querySelectorAll(".jump a").forEach((a) => a.classList.toggle("current", a.getAttribute("href") === `#${current}`));
+  }
+
   function render() {
     const y = window.scrollY;
     $app.innerHTML = "";
     $app.append(
       el("header", { class: "top" }, el("div", { class: "brand" }, el("img", { class: "brand-icon sm", src: "icon.png", alt: "" }), el("div", {}, el("b", {}, "OpenSky"), el("small", {}, S.family.name || "Setup")))),
-      el("nav", { class: "jump" }, ...[["family", "Family"], ["calendars", "Calendars"], ["lists", "Lists"], ["chores", "Chores"], ["meals", "Meals"], ["food", "Food"], ["photos", "Photos"], ["pages", "Pages"], ["web", "Web pages"], ["extras", "Extras"], ["backup", "Backup"]].map(([id, t]) => el("a", { href: `#${id}` }, t))),
-      familyCard(), calendarsCard(), listsCard(), choresCard(), mealsCard(), foodCard(), photosCard(), pagesCard(), webCard(), extrasCard(), backupCard(),
+      el("nav", { class: "jump" }, ...NAV.flatMap(([group, items]) => [el("span", { class: "group" }, group), ...items.map(([id, t]) => el("a", { href: `#${id}`, onclick: () => { showSection(id); if (wide()) window.scrollTo(0, 0); } }, t))])),
+      familyCard(), calendarsCard(), listsCard(), choresCard(), mealsCard(), foodCard(), photosCard(), pagesCard(), webCard(), extrasCard(), backupCard(), accessCard(),
       el("p", { class: "fine end" }, "Changes reach the screen when you tap Finish."),
       el("div", { class: "bar" }));
     renderBar();
+    showSection(current);
     window.scrollTo(0, y);
   }
 
@@ -210,22 +253,40 @@
     const bar = document.querySelector(".bar");
     if (!bar) return;
     bar.innerHTML = "";
-    if (dirty) bar.append(el("span", { class: "bar-note" }, "Unsaved changes"), el("button", { type: "button", class: "btn primary", onclick: save }, "Save"));
-    else bar.append(el("span", { class: "bar-note" }, saved ? "Saved ✓" : "All saved"), el("button", { type: "button", class: "btn primary", onclick: finish }, "Finish"));
+    // on a computer with a password, one button saves and updates the screen, and the page stays
+    const desk = wide() && info.access && info.access.password;
+    if (dirty) {
+      bar.append(el("span", { class: "bar-note" }, "Unsaved changes"));
+      if (wide()) bar.append(el("button", { type: "button", class: "btn", onclick: () => { dirty = false; load(); } }, "Discard"));
+      bar.append(el("button", { type: "button", class: "btn primary", onclick: desk ? async () => { if (await save()) apply(); } : save }, desk ? "Save and update screen" : "Save"));
+    } else {
+      bar.append(el("span", { class: "bar-note" }, saved ? "Saved ✓" : "All saved"));
+      if (!desk) bar.append(el("button", { type: "button", class: "btn primary", onclick: finish }, "Finish"));
+      else if (saved) bar.append(el("button", { type: "button", class: "btn primary", onclick: apply }, "Update screen"));
+    }
+  }
+
+  async function apply() {
+    try {
+      const r = await api("POST", "/api/done");
+      saved = false; renderBar();
+      toast(r.restarting ? "Saved — the screen is restarting" : "Saved. Restart OpenSky on the Pi to see the changes (opensky restart).", "good");
+    } catch (e) { toast(e.message, "bad"); }
   }
 
   async function save() {
-    if (busy) return;
+    if (busy) return false;
     busy = true;
-    const btn = document.querySelector(".bar .btn"); if (btn) { btn.textContent = "Saving…"; btn.disabled = true; }
+    const btn = document.querySelector(".bar .btn.primary"); if (btn) { btn.textContent = "Saving…"; btn.disabled = true; }
     try {
-      const r = await api("POST", "/api/save", { settings: S, secrets: pending, ...(chDirty ? { chores: { chores: CH.chores, rewards: CH.rewards } } : {}), ...(renames.length ? { renames } : {}), ...(mlDirty ? { meals: { saved: ML.saved } } : {}) });
-      secretsSet = new Set(r.secretsSet || []); shown = r.shown || {}; pending = {}; dirty = false; saved = true; busy = false; chDirty = false; renames = [];
+      const r = await api("POST", "/api/save", { settings: S, rev, secrets: pending, ...(chDirty ? { chores: { chores: CH.chores, rewards: CH.rewards } } : {}), ...(renames.length ? { renames } : {}), ...(mlDirty ? { meals: { saved: ML.saved } } : {}) });
+      rev = r.rev || ""; secretsSet = new Set(r.secretsSet || []); shown = r.shown || {}; pending = {}; dirty = false; saved = true; busy = false; chDirty = false; renames = [];
       if (r.chores && Array.isArray(r.chores.chores)) CH = r.chores;
       if (r.meals && Array.isArray(r.meals.saved)) ML = r.meals;
       mlDirty = false;   // (as saved: new chores now have their ids, so their ticks stay theirs)
       toast("Saved", "good"); render();
-    } catch (e) { busy = false; toast(e.message, "bad"); renderBar(); }
+      return true;
+    } catch (e) { busy = false; toast(e.message, "bad"); renderBar(); return false; }
   }
 
   async function finish() {
@@ -1077,7 +1138,56 @@
       el("button", { type: "button", class: "btn block", onclick: () => file.click() }, "Restore from a backup"), file, auto);
   }
 
+  /* ---------------- sign-in and access ---------------- */
+  function accessCard() {
+    const a = info.access || {};
+    const box = el("div");
+    const draw = () => {
+      const pass = (auto) => el("input", { type: "password", class: "input", autocomplete: auto, maxlength: "200" });
+      const now = pass("current-password"), next = pass("new-password"), again = pass("new-password");
+      const err = el("p", { class: "err", role: "alert" });
+      const send = async (body, done) => {
+        err.textContent = "";
+        try { const r = await api("POST", "/api/access", body); a.password = r.password; a.signedIn = r.password; toast(done, "good"); draw(); renderBar(); }
+        catch (x) { err.textContent = x.message; }
+      };
+      const form = el("form", { onsubmit: (e) => {
+        e.preventDefault();
+        if (next.value.length < 8) { err.textContent = "Use at least 8 characters"; return; }
+        if (next.value !== again.value) { err.textContent = "The two passwords don't match"; return; }
+        send({ password: next.value, current: now.value }, "Password saved");
+      } },
+        a.password && a.signedIn ? field("Current password", now) : null,
+        field(a.password ? "New password" : "Password", next, "At least 8 characters."),
+        field("Type it again", again), err,
+        el("button", { type: "submit", class: "btn primary block" }, a.password ? "Change password" : "Turn on"));
+      box.replaceChildren(
+        el("p", { class: "hint" }, a.password ? "On. Bookmark this address on your computer:" : "Set a password to open these settings from a computer at any time, without the code on the screen."),
+        a.password ? el("p", { class: "address" }, a.address) : null,
+        el("p", { class: "hint" }, "Home network only. The connection isn't encrypted, so don't reuse an important password."),
+        form,
+        ...(a.password ? [el("button", { type: "button", class: "btn block", onclick: () => {
+          send({ off: true, current: now.value }, "Turned off");
+        } }, "Turn off")] : []),
+        ...(a.signedIn ? [el("button", { type: "button", class: "btn block", onclick: async () => { try { await api("POST", "/api/logout"); } catch (x) { return toast(x.message, "bad"); } dirty = false; S = null; showPair(); } }, "Sign out")] : []));
+    };
+    draw();
+    return section("access", "lock", "Sign-in and access", "Settings from your computer", box);
+  }
+
   /* ---------------- start ---------------- */
+  window.addEventListener("hashchange", () => showSection(location.hash.slice(1)));
+  matchMedia(WIDE).addEventListener("change", () => renderBar());
+  // Return in a pop-up presses its main button, Escape closes it
+  document.addEventListener("keydown", (e) => {
+    const back = [...document.querySelectorAll(".sheet-back.show")].pop();
+    if (!back) return;
+    if (e.key === "Escape") { e.preventDefault(); back.click(); }
+    else if (e.key === "Enter" && !e.defaultPrevented && e.target.tagName === "INPUT") {
+      const main = back.querySelector(".sheet-foot .btn.primary");
+      if (main) { e.preventDefault(); main.click(); }
+    }
+  });
   window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
   // the screen's language, before pairing (the pairing page itself): not private, so asked without the pairing
   fetch("/api/lang").then((r) => r.json()).then((d) => { if (!S && d && d.language) { S = null; const I = window.OpenSkyI18n; if (I) { I.set(d.language); document.documentElement.lang = I.lang; if (I.lang !== "en" && !speak.watching) { speak.watching = true; I.watch(document.body, ".row-main > b, .person, .brand small, .place-now b"); } } } }).catch(() => {}).finally(() => load());

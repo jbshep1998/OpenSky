@@ -5,12 +5,16 @@
  * screen (good for 10 minutes; 5 wrong tries → a 1-minute pause) and gets a session cookie that dies with the server.
  *   - opensky.json is read and written whole (a copy of the previous one is kept as opensky.json.bak).
  *   - secrets.json is WRITE-ONLY from the phone: it learns which secrets are set, never their values.
+ *   - With a settings password set (lib/setup-access.js) the server is always on, so a computer on the home network
+ *     can sign in at any time. The code on the screen still works (and is how a forgotten password is replaced).
  *   - "Done" restarts OpenSky (when it runs as the opensky service) so the screen shows the new settings.
  * OPENSKY_DRY_RUN=1 (tests): nothing is restarted.
  *
  * Screen ↔ helper:  OS_SETUP_INIT → OS_SETUP_WELCOME {show}   OS_SETUP_START → OS_SETUP_READY {urls, code, expiresAt}
  *   OS_SETUP_NEWCODE → OS_SETUP_READY   OS_SETUP_STOP   → events OS_SETUP_PAIRED, OS_SETUP_SAVED, OS_SETUP_STOPPED {reason}
  * Phone ↔ server (JSON; POSTs need the header "X-OpenSky: 1"):
+ *   GET /api/access → {password} · POST /api/login {password, remember} · POST /api/logout
+ *     · POST /api/access {password, current?} | {off: true}
  *   POST /api/pair {code} · GET /api/state · POST /api/save {settings, secrets} · GET /api/geocode?q= · POST /api/done
  *   Google Calendar sign-in: GET /api/google · POST /api/google/start {clientId?, clientSecret?} → {url}
  *     · POST /api/google/finish {address} → {calendars} · GET /api/google/calendars
@@ -38,6 +42,7 @@ const photos = require(path.join(global.root_path || process.cwd(), "modules", "
 const music = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "music.js"));
 const chores = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "chores.js"));
 const meals = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "meals.js"));
+const access = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "setup-access.js"));
 
 const DRY = process.env.OPENSKY_DRY_RUN === "1";
 const MM_CONFIG = path.join(global.root_path || process.cwd(), "config");
@@ -57,6 +62,7 @@ const STATIC = {
   "/apple-touch-icon.png": [path.join("..", "..", "..", "lib", "client", "assets", "opensky-touch-icon.png"), "image/png"]
 };
 const CODE_MINUTES = 10, IDLE_MINUTES = 30;
+const REMEMBER_DAYS = 30, SESSION_HOURS = 12;   // how long a password sign-in lasts (with / without "stay signed in")
 // secrets the phone may set (dotted paths under these)
 const SECRET_ROOTS = ["food.google.", "weather.openweathermap.", "lists.todoist.", "homeassistant.", "photos.immich.", "calendar.sources.", "calendar.caldav.", "embeds."];
 
@@ -67,6 +73,18 @@ function musicInstalled() {
   return { spotify: fs.existsSync(path.join(units, "opensky-spotify.service")), airplay: fs.existsSync(path.join(units, "opensky-airplay.service")) };
 }
 const readJson = (f, fallback) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return fallback; } };
+const passwordAccess = () => { const a = (readJson(SECRETS, {}) || {}).setup?.access; return access.valid(a) ? a : null; };
+// changes when opensky.json does, so a page left open for days can't write over newer settings
+const revision = () => { try { return crypto.createHash("sha256").update(fs.readFileSync(SETTINGS)).digest("hex").slice(0, 16); } catch (e) { return ""; } };
+function saveAccess(value) {
+  const sec = secretsForChange();
+  sec.setup = sec.setup && typeof sec.setup === "object" ? sec.setup : {};
+  if (value) sec.setup.access = value; else delete sec.setup.access;
+  if (!Object.keys(sec.setup).length) delete sec.setup;
+  writeJson(SECRETS, sec, 0o600);
+}
+const accessCookie = (value, maxAge) => `os_access=${value}; HttpOnly; SameSite=Strict; Path=/${maxAge != null ? `; Max-Age=${maxAge}` : ""}`;
+
 // secrets.json before a change: a damaged file (a typo from editing it by hand) is never replaced, or every other
 // password in it would be lost
 function secretsForChange() {
@@ -117,6 +135,13 @@ module.exports = NodeHelper.create({
   start() {
     this.server = null;
     this.sessions = new Set();
+    this.code = "";
+    this.codeUntil = 0;
+    this.wrong = 0;
+    this.lockedUntil = 0;
+    this.tries = 0;               // password sign-ins since the last good one
+    this.triesLockedUntil = 0;
+    if (passwordAccess()) this.listen();
   },
 
   socketNotificationReceived(n) {
@@ -159,9 +184,13 @@ module.exports = NodeHelper.create({
     this.markWelcomed();
     this.newCode();
     if (this.server) { this.touch(); return this.ready(); }
+    this.sessions = new Set();
+    this.listen(() => { this.touch(); this.ready(); });
+  },
+
+  listen(then) {
     const s = readJson(SETTINGS, {});
     this.port = Number(process.env.OPENSKY_SETUP_PORT) || (s.setup && Number(s.setup.port)) || 8090;
-    this.sessions = new Set();
     this.server = http.createServer((req, res) => this.handle(req, res).catch((e) => {
       console.error(`[OpenSky] setup: ${e.message}`);
       this.send(res, 500, { error: "Something went wrong on the Pi" });
@@ -171,16 +200,22 @@ module.exports = NodeHelper.create({
       this.server = null;
       this.sendSocketNotification("OS_SETUP_STOPPED", { reason: e.code === "EADDRINUSE" ? `Port ${this.port} is busy` : "Couldn't start" });
     });
-    this.server.listen(this.port, "0.0.0.0", () => { console.log(`[OpenSky] phone setup open on port ${this.port}`); this.touch(); this.ready(); });
+    this.server.listen(this.port, "0.0.0.0", () => { console.log(`[OpenSky] phone setup open on port ${this.port}`); if (then) then(); });
   },
 
+  // setup on the screen is over: the code and the phones paired with it stop working. The server itself stays up
+  // when there's a settings password.
   stopServer(reason) {
     clearTimeout(this.idleTimer);
     if (!this.server) return;
-    this.server.close();
-    if (this.server.closeAllConnections) this.server.closeAllConnections();
-    this.server = null;
     this.sessions = new Set();
+    this.code = "";
+    this.codeUntil = 0;
+    if (!passwordAccess()) {
+      this.server.close();
+      if (this.server.closeAllConnections) this.server.closeAllConnections();
+      this.server = null;
+    }
     console.log(`[OpenSky] phone setup closed (${reason})`);
     this.sendSocketNotification("OS_SETUP_STOPPED", { reason });
   },
@@ -209,6 +244,12 @@ module.exports = NodeHelper.create({
     const h = String(req.headers.host || "").replace(/:\d+$/, "").toLowerCase();
     const { ips, host } = this.addresses();
     return [...ips, host.toLowerCase(), "localhost", "127.0.0.1", os.hostname().toLowerCase()].includes(h);
+  },
+
+  // signed in with the settings password (home network only)
+  signedIn(req) {
+    const m = String(req.headers.cookie || "").match(/(?:^|;\s*)os_access=([0-9a-f.]+)/);
+    return !!(m && access.localAddress(req.socket.remoteAddress) && access.tokenOk(passwordAccess(), m[1]));
   },
 
   authed(req) {
@@ -246,6 +287,22 @@ module.exports = NodeHelper.create({
     if (url.pathname === "/api/lang" && req.method === "GET") { const st = readJson(SETTINGS, {}) || {}; return this.send(res, 200, { language: String((st.locale && st.locale.language) || "en").slice(0, 5) }); }
     if (req.method === "POST" && req.headers["x-opensky"] !== "1") return this.send(res, 403, { error: "Refused" });
 
+    if (url.pathname === "/api/access" && req.method === "GET") return this.send(res, 200, { password: !!passwordAccess() });
+    if (url.pathname === "/api/login" && req.method === "POST") {
+      const { password, remember } = await this.body(req);
+      if (!access.localAddress(req.socket.remoteAddress)) return this.send(res, 403, { error: "Only from your home network" });
+      const now = Date.now();
+      if (this.triesLockedUntil > now) return this.send(res, 429, { error: "Too many tries — wait a minute" });
+      // counted before the (slow) password check, so many guesses at once don't all get through
+      if (++this.tries >= 5) { this.tries = 0; this.triesLockedUntil = now + 60 * 1000; }
+      const a = passwordAccess();
+      if (!(await access.check(a, password))) return this.send(res, 401, { error: "That password isn't right" });
+      this.tries = 0; this.triesLockedUntil = 0;
+      const seconds = remember ? REMEMBER_DAYS * 86400 : SESSION_HOURS * 3600;
+      return this.send(res, 200, { ok: true }, { "Set-Cookie": accessCookie(access.token(a, seconds * 1000), remember ? seconds : null) });
+    }
+    if (url.pathname === "/api/logout" && req.method === "POST") return this.send(res, 200, { ok: true }, { "Set-Cookie": accessCookie("", 0) });
+
     if (url.pathname === "/api/pair" && req.method === "POST") {
       const { code } = await this.body(req);
       // checked once the code has arrived: many requests can be waiting for their bodies at the same moment
@@ -269,8 +326,38 @@ module.exports = NodeHelper.create({
       return this.send(res, 401, { error: "That's not the code on the screen" });
     }
 
-    if (!this.authed(req)) return this.send(res, 401, { error: "Not paired", pair: true });
-    this.touch();   // only a paired phone keeps setup open (anyone else on the Wi-Fi can't hold it open forever)
+    const byCode = this.authed(req), byPassword = this.signedIn(req);
+    if (!byCode && !byPassword) return this.send(res, 401, { error: "Not paired", pair: true });
+    if (byCode) this.touch();   // only a paired phone keeps setup open (anyone else on the Wi-Fi can't hold it open forever)
+
+    if (url.pathname === "/api/access" && req.method === "POST") {
+      const { password, current, off } = await this.body(req);
+      if (!access.localAddress(req.socket.remoteAddress)) return this.send(res, 403, { error: "Only from your home network" });
+      const was = passwordAccess();
+      // someone who only has a signed-in browser must know the password to change it; the code on the screen needs none
+      if (was && !byCode) {
+        if (this.triesLockedUntil > Date.now()) return this.send(res, 429, { error: "Too many tries — wait a minute" });
+        if (++this.tries >= 5) { this.tries = 0; this.triesLockedUntil = Date.now() + 60 * 1000; }
+        // (403, not 401: the page is still signed in)
+        if (!(await access.check(was, current))) return this.send(res, 403, { error: "The current password isn't right" });
+        this.tries = 0; this.triesLockedUntil = 0;
+      }
+      try {
+        if (off) {
+          saveAccess(null);
+          console.log("[OpenSky] settings password turned off");
+          this.send(res, 200, { ok: true, password: false }, { "Set-Cookie": accessCookie("", 0) });
+          // nothing left to keep the server open for, unless setup is showing on the screen
+          if (!(this.codeUntil > Date.now()) && !this.sessions.size) setTimeout(() => this.stopServer("password turned off"), 300);
+          return;
+        }
+        if (typeof password !== "string" || password.length < access.MIN_LENGTH || password.length > 200) return this.send(res, 400, { error: "Use at least 8 characters" });
+        const next = await access.create(password);
+        saveAccess(next);
+        console.log("[OpenSky] settings password set");
+        return this.send(res, 200, { ok: true, password: true }, { "Set-Cookie": accessCookie(access.token(next, REMEMBER_DAYS * 86400 * 1000), REMEMBER_DAYS * 86400) });
+      } catch (e) { if (!e.status) throw e; return this.send(res, e.status, { error: e.message }); }
+    }
 
     if (url.pathname === "/api/state" && req.method === "GET") {
       const settings = readJson(SETTINGS, null);
@@ -281,14 +368,16 @@ module.exports = NodeHelper.create({
       return this.send(res, 200, {
         settings: settings || readJson(EXAMPLE, {}), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), presets,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, service: !!process.env.INVOCATION_ID || DRY,
-        addons: { music: musicInstalled() }, chores: chores.list(), meals: { saved: meals.read().saved }
+        addons: { music: musicInstalled() }, chores: chores.list(), meals: { saved: meals.read().saved },
+        rev: revision(), access: { password: !!passwordAccess(), signedIn: byPassword && !byCode, address: `http://${this.addresses().host}:${this.port}` }
       });
     }
 
     if (url.pathname === "/api/save" && req.method === "POST") {
-      const { settings, secrets, chores: choreSet, renames, meals: mealSet } = await this.body(req);
+      const { settings, secrets, chores: choreSet, renames, meals: mealSet, rev } = await this.body(req);
       if (!settings || typeof settings !== "object" || Array.isArray(settings)) return this.send(res, 400, { error: "Nothing to save" });
       if (settings.pages && !Array.isArray(settings.pages)) return this.send(res, 400, { error: "Pages must be a list" });
+      if (typeof rev === "string" && rev !== revision()) return this.send(res, 409, { error: "The settings were changed somewhere else — reload this page, then make your change again" });
       const changes = secrets && typeof secrets === "object" ? Object.entries(secrets) : [];
       let cur = null;
       if (changes.length) { try { cur = secretsForChange(); } catch (e) { return this.send(res, e.status, { error: e.message }); } }
@@ -310,7 +399,7 @@ module.exports = NodeHelper.create({
       try { if (mealSet && Array.isArray(mealSet.saved)) meals.replaceSaved(mealSet.saved); } catch (e) { console.error(`[OpenSky] phone setup: meals not saved (${e.message})`); }
       console.log("[OpenSky] phone setup: settings saved");
       this.sendSocketNotification("OS_SETUP_SAVED", {});
-      return this.send(res, 200, { ok: true, secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), chores: chores.list(), meals: { saved: meals.read().saved } });
+      return this.send(res, 200, { ok: true, rev: revision(), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), chores: chores.list(), meals: { saved: meals.read().saved } });
     }
 
     if (url.pathname === "/api/geocode" && req.method === "GET") {
@@ -422,7 +511,9 @@ module.exports = NodeHelper.create({
     if (url.pathname === "/api/restore" && req.method === "POST") {
       const { backup: b } = await this.body(req, 20 * 1024 * 1024);
       let restored;
+      const keep = passwordAccess();   // restoring an older backup doesn't change who can sign in
       try { restored = backup.restore(b); } catch (e) { return this.send(res, e.status || 500, { error: e.message }); }
+      if (restored.includes("secrets")) saveAccess(keep);
       console.log(`[OpenSky] phone setup: restored a backup (${restored.join(", ")})`);
       this.sendSocketNotification("OS_SETUP_SAVED", {});
       return this.send(res, 200, { ok: true, restored });

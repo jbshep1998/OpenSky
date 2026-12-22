@@ -133,6 +133,59 @@ function burst(n) {
   r = await call("POST", "/api/photos/delete", { id: first.id }, as);
   ok("16 deleting removes the file", r.status === 200 && fs.readdirSync(pics).length === 0, r.body);
 
+  // 17-27 the settings password: sign in from a computer on the home network, kept while setup is closed
+  const PW = "Testers-pass-2026", PW2 = "Testers-new-2027";
+  const secretsNow = () => JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));
+  const cookieOf = (name, c) => (c.match(new RegExp(`${name}=[^;]+`)) || [""])[0];
+  r = await call("GET", "/api/access");
+  ok("17 GET /api/access: no password yet", r.status === 200 && r.body.password === false, r.body);
+  r = await call("POST", "/api/access", { password: "short" }, as);
+  ok("18 a short password is refused (paired phone)", r.status === 400 && !secretsNow().setup, r.body);
+  r = await call("POST", "/api/access", { password: PW }, as);
+  const passCookie = cookieOf("os_access", r.cookie || "");
+  ok("19 a paired phone sets the password and gets a sign-in cookie", r.status === 200 && r.body.password === true && /^os_access=[0-9a-f.]+$/.test(passCookie), r.body);
+  const stored = fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8");
+  ok("20 the password is stored only as a hash in secrets.json; other secrets kept",
+    /^[a-f0-9]{32}$/.test(secretsNow().setup.access.salt) && /^[a-f0-9]{64}$/.test(secretsNow().setup.access.hash) && !stored.includes(PW) && secretsNow().lists.todoist.token === "tok-testers-123", stored.length);
+  r = await call("POST", "/api/login", { password: "not-the-password" });
+  ok("21 a wrong password → 401", r.status === 401, r.body);
+  r = await call("POST", "/api/login", { password: PW, remember: true });
+  const pc = cookieOf("os_access", r.cookie || "");
+  ok("22 the right password → cookie, and the cookie opens GET /api/state", r.status === 200 && pc.startsWith("os_access=") && (await call("GET", "/api/state", undefined, { Cookie: pc })).status === 200);
+  let codes = [];
+  for (let i = 0; i < 5; i++) codes.push((await call("POST", "/api/login", { password: "wrong-guess-" + i })).status);
+  r = await call("POST", "/api/login", { password: PW });
+  ok("23 5 wrong logins → 429 (the lock also refuses the right password for a minute)", codes.every((c) => c === 401) && r.status === 429, { codes, after: r.status });
+  h.triesLockedUntil = 0; h.tries = 0;   // (skip the minute's wait)
+  // a signed-in computer: changing or turning off the password needs the current one
+  const noCurrent = await call("POST", "/api/access", { password: PW2 }, { Cookie: pc });
+  const wrongCurrent = await call("POST", "/api/access", { password: PW2, current: "nope-nope-nope" }, { Cookie: pc });
+  const offNoCurrent = await call("POST", "/api/access", { off: true }, { Cookie: pc });
+  ok("24 signed-in computer without the current password can't change or turn off (403)", noCurrent.status === 403 && wrongCurrent.status === 403 && offNoCurrent.status === 403 && secretsNow().setup.access, [noCurrent.status, wrongCurrent.status, offNoCurrent.status]);
+  h.triesLockedUntil = 0; h.tries = 0;
+  r = await call("POST", "/api/access", { password: PW2, current: PW }, { Cookie: pc });
+  const pc2 = cookieOf("os_access", r.cookie || "");
+  ok("25 with the current password the change works; the old password stops working", r.status === 200 && (await call("POST", "/api/login", { password: PW })).status === 401 && (await call("POST", "/api/login", { password: PW2 })).status === 200, r.status);
+  h.triesLockedUntil = 0; h.tries = 0;
+  // a stale page (saved on another day, or two windows) can't write over newer settings
+  r = await call("GET", "/api/state", undefined, as);
+  const rev = r.body.rev, settingsBefore = fs.readFileSync(process.env.OPENSKY_SETTINGS, "utf8");
+  r = await call("POST", "/api/save", { settings: { ...settings, pages: ["home"] }, rev: "0000000000000000" }, as);
+  ok("26 POST /api/save with a stale rev → 409, settings untouched", r.status === 409 && fs.readFileSync(process.env.OPENSKY_SETTINGS, "utf8") === settingsBefore, r.body);
+  r = await call("POST", "/api/save", { settings: { ...settings, pages: ["home", "timer"] }, rev }, as);
+  ok("26b POST /api/save with the current rev → saved", r.status === 200, r.status);
+  // turning off (with the current password) makes every old cookie fail
+  r = await call("POST", "/api/access", { off: true, current: PW2 }, { Cookie: pc2 });
+  ok("27 turning off: the old sign-in cookie fails, and no password is stored",
+    r.status === 200 && (await call("GET", "/api/state", undefined, { Cookie: pc2 })).status === 401 && !secretsNow().setup && (await call("GET", "/api/access")).body.password === false, r.status);
+  // password on again: after setup closes, the server keeps answering and only the password cookie works
+  r = await call("POST", "/api/access", { password: PW }, as);
+  const pc3 = cookieOf("os_access", r.cookie || "");
+  h.stopServer("test: screen closed");
+  const afterStop = await call("GET", "/api/access");
+  ok("28 after setup closes the server still answers, the password cookie still works, the code cookie doesn't",
+    afterStop.status === 200 && afterStop.body.password === true && (await call("GET", "/api/state", undefined, { Cookie: pc3 })).status === 200 && (await call("GET", "/api/state", undefined, as)).status === 401, afterStop.status);
+
   h.stopServer("test over");
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`SUMMARY pass=${passed} fail=${failed}`);

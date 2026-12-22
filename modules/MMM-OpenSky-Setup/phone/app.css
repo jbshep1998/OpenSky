@@ -203,3 +203,34 @@ ol.steps li { margin: 4px 0; }
 .photo-prev { width: 56px; height: 56px; border-radius: 50%; background: #ddd center/cover no-repeat; flex: none; }
 .photo-row [hidden] { display: none; }
 .ocode { margin: 8px 0; padding: 16px; border-radius: 14px; background: #f3efec; text-align: center; font-size: 30px; font-weight: 800; letter-spacing: 3px; font-variant-numeric: tabular-nums; }
+
+/* sign in with the settings password */
+.signin { width: 100%; max-width: 340px; text-align: left; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.link { margin-top: 18px; padding: 6px; border: 0; background: none; color: #c2410c; font-weight: 600; text-decoration: underline; }
+.address { margin: 8px 0; font-weight: 700; font-size: 17px; overflow-wrap: anywhere; user-select: all; }
+#access .btn.block { display: block; width: 100%; margin-top: 10px; }
+.jump .group { display: none; }
+
+/* ---------- a computer: sidebar, one section at a time ---------- */
+@media (min-width: 900px) {
+  #app:has(.jump) { max-width: none; margin: 0; padding: 0 40px 40px 272px; }
+  .top { position: fixed; top: 0; left: 0; width: 232px; height: 70px; padding: 16px 22px 0; background: #fffdfc; }
+  .jump { position: fixed; top: 70px; bottom: 0; left: 0; width: 232px; margin: 0; padding: 0 14px 18px; flex-direction: column; gap: 2px; overflow: hidden auto; background: #fffdfc; border-right: 1px solid var(--line); }
+  .jump .group { display: block; padding: 14px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .jump a { padding: 7px 12px; border-radius: 9px; background: none; box-shadow: none; font-size: 15px; font-weight: 500; }
+  .jump a.current { background: #ffe8dd; color: #9a3a17; font-weight: 700; }
+  .bar { top: 0; bottom: auto; left: 232px; right: 0; max-width: none; justify-content: flex-end; padding: 14px 40px; background: var(--bg); box-shadow: none; border-radius: 0; }
+  .bar .btn { min-height: 40px; font-size: 15px; }
+  .card { display: none; max-width: 720px; margin: 80px 0 0; padding: 24px; }
+  .card.current { display: block; }
+  .fine.end { display: none; }
+  #family.current { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; max-width: 1040px; align-content: start; }
+  #family > * { grid-column: 1; }
+  #family > .card-head { grid-column: 1 / -1; }
+  #family > #people { grid-column: 2; grid-row: 2 / span 6; align-self: start; }
+  .sheet-back { align-items: center; }
+  .sheet { max-width: 560px; max-height: 86vh; border-radius: 22px; transform: translateY(14px); opacity: 0; transition: transform .2s, opacity .2s; }
+  .sheet-back.show .sheet { opacity: 1; }
+  .sheet .grab { display: none; }
+}

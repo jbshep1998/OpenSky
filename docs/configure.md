@@ -7,6 +7,20 @@ then tap **Save** and **Finish**; the screen restarts with your settings. Your p
 Passwords and links you type there go straight into `secrets.json`; the phone can replace them but never read them back.
 The setup page only exists while the code is on the screen (it closes by itself after 30 quiet minutes).
 
+**Using settings from a Mac or other computer.** Setting up from a computer is easier than from a phone, but the
+phone is still how you start. Open **Set up from your phone** on the screen once, pair it with the code, then go to
+**Sign-in and access** and set a password. After that, on a Mac or PC on the same home network, open the address the
+page shows (for example `http://192.168.1.20:8090`) and sign in with the password. Bookmark the address. Some
+things to know:
+
+- It works **only on your home network**. The password is refused from anywhere else, and the connection is **not
+  encrypted**, so don't reuse an important password here.
+- The settings page stays available while the screen runs, even after the code has gone off the screen.
+- **Forgot the password?** Open setup on the screen, pair with the code shown there, and set a new one under
+  **Sign-in and access**.
+- To **turn it off**, pair with the code and tap **Turn off** under **Sign-in and access**. Every computer that was
+  signed in stops working at once.
+
 Everything below can also be edited by hand — the phone page writes these same files.
 
 **Day-to-day things are on the screen itself:** tap **Settings** at the bottom left for brightness, evening dimming,
