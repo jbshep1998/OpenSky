@@ -121,5 +121,17 @@ ok("18 the Pi's rule (lib/accent.js) and the screen/phone's (OpenSkyAccent) agre
 delete global.window; delete global.document;
 
 
+// cameras: a page each, told apart by class; the address (private) is never in the config, even put in the wrong file
+const camErrs = []; console.error = (...a) => camErrs.push(a.join(" "));
+const cm = build({ pages: ["home", "front-door", "cam2", "nocam"], cameras: { "front-door": { title: "Front Door", url: "rtsps://10.0.0.1:7441/WrongFileToken" }, cam2: {}, "Bad Key": { title: "x" }, home: { title: "Not Home" } } },
+  { cameras: { "front-door": { url: "rtsps://10.0.0.1:7441/SecretCamToken?enableSrtp" } } });
+console.error = origErr;
+const camMods = cm.modules.filter((m) => m.module === "MMM-OpenSky-Camera");
+ok("19 cameras: a page each (class opensky-camera-<key>) with its key and title; bad names skipped; a camera can't take over a built-in page",
+  JSON.stringify(mod(cm, "MMM-pages").config.modules) === JSON.stringify([["MMM-OpenSky-Home"], ["opensky-camera-front-door"], ["opensky-camera-cam2"]]) &&
+  JSON.stringify(camMods.map((m) => [m.classes, m.config])) === JSON.stringify([["opensky-camera-front-door", { key: "front-door", title: "Front Door" }], ["opensky-camera-cam2", { key: "cam2", title: "cam2" }]]), camMods);
+ok("19b cameras: no address in the config, even when wrongly put in opensky.json (which is reported, without the address)",
+  !/rtsp|SecretCamToken|WrongFileToken|7441/i.test(JSON.stringify(cm)) && camErrs.some((e) => /cameras\.front-door\.url belongs in secrets\.json/.test(e)) && !/WrongFileToken/.test(camErrs.join()), camErrs);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`SUMMARY pass=${passed} fail=${failed}`);

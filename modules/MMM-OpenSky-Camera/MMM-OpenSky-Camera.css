@@ -1,0 +1,32 @@
+/* MMM-OpenSky-Camera — one camera's live view */
+
+.ocm-root {
+  position: fixed;
+  top: 92px;                          /* below the header bar */
+  bottom: 22px;
+  left: var(--os-content-left, 112px);
+  right: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26px;
+  overflow: hidden;
+  background: #111418;
+  color: #1f2937;
+  font-family: inherit;
+}
+.ocm-root [hidden] { display: none !important; }
+.ocm-root svg { width: 100%; height: 100%; display: block; }
+.ocm-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }   /* doorbells are tall or square: never cropped */
+
+.ocm-live { position: absolute; top: 18px; left: 18px; display: flex; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 999px; background: rgba(17, 20, 24, .7); color: #fff; font-size: 17px; font-weight: 700; }
+.ocm-live i { width: 11px; height: 11px; border-radius: 50%; background: #ef4444; }
+
+.ocm-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 340px; padding: 34px 40px 30px; border-radius: 26px; background: #fff; }
+.ocm-icon { width: 58px; height: 58px; padding: 14px; box-sizing: border-box; border-radius: 50%; background: var(--os-accent-tint); color: var(--os-accent); }
+.ocm-card[data-state="error"] .ocm-icon { background: #fde8e4; color: #c2412c; }
+.ocm-title { font-size: 28px; font-weight: 800; }
+.ocm-status { font-size: 20px; font-weight: 600; color: #4b5563; }
+.ocm-sub { max-width: 560px; text-align: center; font-size: 18px; color: #6b7280; }
+.ocm-sub:empty { display: none; }
+.ocm-btn { margin-top: 10px; min-height: 54px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--os-accent-mid, var(--os-accent)); color: #fff; font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }

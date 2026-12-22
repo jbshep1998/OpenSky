@@ -52,6 +52,7 @@
     lists: `<svg viewBox="0 0 24 24"><path d="M3.5 6.5l1.5 1.5 3-3M3.5 12.5l1.5 1.5 3-3M3.5 18.5l1.5 1.5 3-3"/><path d="M12 7h8.5M12 13h8.5M12 19h8.5"/></svg>`,
     photos: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>`,
     pages: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="18" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2"/><rect x="14" y="15" width="7" height="6" rx="2"/></svg>`,
+    cameras: `<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 11l5.5-3v8l-5.5-3"/></svg>`,
     web: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>`,
     extras: `<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6-4.5-4.2 6.1-.7z"/></svg>`,
     plus: `<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>`,
@@ -217,7 +218,7 @@
       ML = d.meals && Array.isArray(d.meals.saved) ? d.meals : { saved: [] }; mlDirty = false;
       speak();
       if (!S.meals || typeof S.meals !== "object") S.meals = {};
-      for (const k of ["family", "locale", "location", "weather", "header", "calendar", "lists", "photos", "pickup", "wordgame", "embeds"]) if (!S[k] || typeof S[k] !== "object") S[k] = {};
+      for (const k of ["family", "locale", "location", "weather", "header", "calendar", "lists", "photos", "pickup", "wordgame", "embeds", "cameras"]) if (!S[k] || typeof S[k] !== "object") S[k] = {};
       if (!Array.isArray(S.pages)) S.pages = ["home", "calendar", "lists", "timer"];
       if (!Array.isArray(S.profiles)) S.profiles = [];
       if (!Array.isArray(S.calendar.sources)) S.calendar.sources = [];
@@ -227,7 +228,7 @@
   }
 
   const NAV = [["Your screen", [["family", "Family"], ["calendars", "Calendars"], ["lists", "Lists"], ["chores", "Chores"], ["meals", "Meals"], ["food", "Food"], ["photos", "Photos"]]],
-    ["Display", [["pages", "Pages"], ["web", "Web pages"], ["extras", "Extras"]]],
+    ["Display", [["pages", "Pages"], ["web", "Web pages"], ["cameras", "Cameras"], ["extras", "Extras"]]],
     ["System", [["backup", "Backup"], ["access", "Sign-in and access"]]]];
   function showSection(id) {
     current = NAV.some(([, items]) => items.some(([k]) => k === id)) ? id : "family";
@@ -241,7 +242,7 @@
     $app.append(
       el("header", { class: "top" }, el("div", { class: "brand" }, el("img", { class: "brand-icon sm", src: "icon.png", alt: "" }), el("div", {}, el("b", {}, "OpenSky"), el("small", {}, S.family.name || "Setup")))),
       el("nav", { class: "jump" }, ...NAV.flatMap(([group, items]) => [el("span", { class: "group" }, group), ...items.map(([id, t]) => el("a", { href: `#${id}`, onclick: () => { showSection(id); if (wide()) window.scrollTo(0, 0); } }, t))])),
-      familyCard(), calendarsCard(), listsCard(), choresCard(), mealsCard(), foodCard(), photosCard(), pagesCard(), webCard(), extrasCard(), backupCard(), accessCard(),
+      familyCard(), calendarsCard(), listsCard(), choresCard(), mealsCard(), foodCard(), photosCard(), pagesCard(), webCard(), camerasCard(), extrasCard(), backupCard(), accessCard(),
       el("p", { class: "fine end" }, "Changes reach the screen when you tap Finish."),
       el("div", { class: "bar" }));
     renderBar();
@@ -903,7 +904,7 @@
 
   function pagesCard() {
     const names = { home: "Home", calendar: "Calendar", lists: "Lists", chores: "Chores", meals: "Meals", food: "Food", wordgame: "Word Game", timer: "Timer", music: "Music" };
-    for (const [k, e] of Object.entries(S.embeds)) names[k] = (e && e.title) || k;
+    for (const [k, e] of [...Object.entries(S.embeds), ...Object.entries(S.cameras)]) names[k] = (e && e.title) || k;
     const all = [...S.pages.filter((p) => names[p]), ...Object.keys(names).filter((k) => !S.pages.includes(k))];
     const box = el("div", { class: "rows" });
     all.forEach((k) => {
@@ -945,7 +946,7 @@
       let key = d.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "web";
       if (/^[^a-z]/.test(key)) key = `web-${key}`;
       const reserved = ["home", "calendar", "lists", "wordgame", "timer", "settings"];
-      while (S.embeds[key] || reserved.includes(key)) key += "-2";
+      while (S.embeds[key] || S.cameras[key] || reserved.includes(key)) key += "-2";
       const bad = !d.title ? "Please give it a label" : !/^https?:\/\/\S+$/i.test(d.url) ? "The address starts with http:// or https://" : d.pin && !/^\d{4,8}$/.test(d.pin) ? "A PIN is 4 to 8 digits" : null;
       if (bad) { err.textContent = bad; return false; }
       S.embeds[key] = d.pin ? { title: d.title, icon: d.icon } : { title: d.title, icon: d.icon, url: d.url };
@@ -964,6 +965,57 @@
         if (isSet(`embeds.${k}`)) pending[`embeds.${k}`] = null;
         change(); render();
       }], ["Done", "primary", () => {}]]);
+  }
+
+  // Cameras: the address (it holds a password or a private token) goes to secrets.json and is never shown again
+  function camerasCard() {
+    const rows = el("div", { class: "rows" });
+    Object.entries(S.cameras).forEach(([k, c]) => rows.append(webRow(k, { title: (c && c.title) || k, icon: (c && c.icon) || "camera" }, isSet(`cameras.${k}.url`) ? "Address saved" : "No address yet", () => cameraSheet(k))));
+    if (!Object.keys(S.cameras).length) rows.append(el("p", { class: "empty" }, "None yet."));
+    return section("cameras", "cameras", "Cameras", "A live view of a doorbell or another camera, on a page of its own. It only streams while the page is open.",
+      rows, el("button", { type: "button", class: "add", onclick: () => cameraSheet(null) }, icon("plus"), "Add a camera"));
+  }
+
+  function cameraSheet(k) {
+    const c = k ? S.cameras[k] || {} : {}, saved = !!k && isSet(`cameras.${k}.url`);
+    const d = { title: k ? c.title || k : "", url: "" };
+    const err = el("p", { class: "err" }), shot = el("div", { class: "cam-shot" });
+    const test = el("button", { type: "button", class: "btn", onclick: async () => {
+      err.textContent = ""; shot.replaceChildren(); test.disabled = true; test.textContent = "Connecting…";
+      try {
+        const waiting = k && pending[`cameras.${k}.url`];   // (changed, but not saved on the Pi yet)
+        const r = await api("POST", "/api/camera/test", d.url || waiting ? { url: d.url || waiting } : { key: k });
+        shot.append(el("img", { src: r.picture, alt: "" }), el("p", { class: "hint" }, "It works — this is the camera right now."));
+      } catch (e) { err.textContent = e.message; }
+      test.disabled = false; test.textContent = "Test the camera";
+    } }, "Test the camera");
+    const save = () => {
+      const bad = !d.title ? "Please give it a label" : (d.url || !saved) && !/^rtsps?:\/\/\S+$/i.test(d.url) ? "The camera's address starts with rtsp:// or rtsps://" : null;
+      if (bad) { err.textContent = bad; return false; }
+      let key = k;
+      if (!key) {
+        key = d.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "camera";
+        if (/^[^a-z]/.test(key)) key = `camera-${key}`;
+        const reserved = ["home", "calendar", "lists", "chores", "meals", "food", "music", "smarthome", "wordgame", "timer", "settings"];
+        while (S.embeds[key] || S.cameras[key] || reserved.includes(key)) key += "-2";
+        if (!S.pages.includes(key)) S.pages.splice(Math.max(1, S.pages.length - (S.pages[S.pages.length - 1] === "timer" ? 1 : 0)), 0, key);
+      }
+      S.cameras[key] = { ...c, title: d.title };
+      if (d.url) pending[`cameras.${key}.url`] = d.url;
+      change(); render();
+    };
+    sheet(k ? d.title : "Add a camera", (b) => b.append(
+      field("Button label", text(d.title, (v) => { d.title = v.trim(); }, { placeholder: "e.g. Front Door", maxlength: "14" })),
+      field("Camera address (RTSP)", el("input", { type: "password", class: "input", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: saved ? "Saved ✓ — type to replace" : "rtsps://…", oninput: (e) => { d.url = e.target.value.trim(); } }),
+        "UniFi Protect: the camera → Settings → Share Livestream → Secure RTSPS Output. Pick Medium and copy the address."),
+      test, shot, err),
+    [k ? ["Remove", "danger", () => {
+      delete S.cameras[k];
+      S.pages = S.pages.filter((p) => p !== k);
+      if (isSet(`cameras.${k}`)) pending[`cameras.${k}`] = null;
+      delete pending[`cameras.${k}.url`];
+      change(); render();
+    }] : ["Cancel", "", () => {}], [k ? "Done" : "Add", "primary", save]]);
   }
 
   // accent color: a palette chip, or any color as a code (#rrggbb) — typed, or picked with the phone's color picker

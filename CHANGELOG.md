@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Cameras:** a doorbell or another RTSP camera (UniFi Protect and others) as a page of its own, live when you open
+  it. Add it from phone setup → Cameras → Add a camera, and test it there. It streams only while the page is open and
+  pauses after 5 minutes without a touch; no sound, recording or ring pop-up. Needs ffmpeg
+  (`sudo apt install ffmpeg`). Guide: [docs/configure.md](docs/configure.md#cameras-doorbell-unifi-protect).
 - **Back up to Dropbox:** the nightly backup can go to your own Dropbox instead of a USB stick or network folder.
   Set it up once from phone setup → Backup → Connect Dropbox (a free Dropbox app of your own, about 5 minutes); restore
   from there with Restore from Dropbox. Guide: [docs/dropbox-backup.md](docs/dropbox-backup.md). The Dropbox sign-in is

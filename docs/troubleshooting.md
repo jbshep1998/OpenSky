@@ -85,6 +85,21 @@ OpenSky's calendar helper listens on port 5747 on the Pi itself. If another prog
 - A photo is sideways: OpenSky follows the photo's own rotation setting. Re-save it from a photo app to fix it.
 - Immich: check `photos.url` (with `http://` and the port, usually `:2283`) and the API key.
 
+## The camera page shows no picture
+Find the message on the screen (or under **Test the camera** in phone setup):
+
+| Message | What to do |
+|---|---|
+| "This screen needs a small program for cameras…" | On the Pi, run `sudo apt install ffmpeg`, then tap **Try again**. |
+| "The camera's address starts with rtsp:// or rtsps://" | Copy the whole address again. A web page address (`http://…`) won't work here. |
+| "The camera refused the sign-in…" | Check the user name and password in the address. Special characters in a password may need to be written as codes (`@` is `%40`). |
+| "The camera doesn't know this address…" | Copy it again from the camera's app. UniFi Protect makes a new address when the output is turned off and on. |
+| "Couldn't reach the camera…" | Check that it's switched on, and that the Pi can reach it (for UniFi Protect: the console). Separate VLANs or a guest network may block it. |
+| "The camera's video couldn't be shown…" | Check the address. With UniFi Protect, copy the **Secure RTSPS Output** address again. |
+| "This camera has no address yet…" | Phone setup → **Cameras**: tap the camera and paste its address. |
+
+See [Cameras](configure.md#cameras-doorbell-unifi-protect) for where to find the address.
+
 ## Food
 - **"OpenStreetMap is busy right now"**: the free map service OpenSky gets places from is sometimes overloaded or down
   for a while. Nothing needs fixing: OpenSky tries the other public OpenStreetMap servers, then tries again by itself
