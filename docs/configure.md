@@ -407,7 +407,7 @@ if you use a real keyboard. Dates and times use pickers instead.
 | Volume / Test | The Pi's speaker volume; Test plays the timer chime. |
 | Pages | Turn pages on/off and change their order (also on the phone). |
 | Look & extras | Accent color, word game (NYT's word or OpenSky's), photo slideshow on/off, past events (faded, greyed out or hidden), trash, recycling and yard-waste days. |
-| Backups | Every night to a USB stick, a network folder or the Pi itself — the list shows what the Pi can reach right now; keep 7–90; passwords included only if you switch it on; **Back up now**. |
+| Backups | Every night to a USB stick, a network folder, the Pi itself or Dropbox ([setup](dropbox-backup.md)) — the list shows what the Pi can reach right now; keep 7–90; passwords included only if you switch it on; **Back up now**. |
 | System | Internet, the Pi's address, the OpenSky version (and **Update** when there is one), Reload, Restart OpenSky, Restart Pi, Shut down. The last three ask you to tap twice. |
 
 ## Phone setup
@@ -424,6 +424,9 @@ Easiest from Settings (on the screen) or the phone page → Backup. Backups go t
 file per night, the newest `keep` kept. A USB stick that's unplugged is retried every hour. A network folder: mount it
 on the Pi (e.g. open it once in the file manager: *Go → Network*) and it appears in the list. Restore a backup from the
 phone page → Backup → Restore.
+
+To send backups to Dropbox instead, set `"destination": "dropbox"` (it's listed once Dropbox is connected; see
+[Dropbox backup](dropbox-backup.md)). Only one place is used at a time.
 
 ## Updates
 ```json

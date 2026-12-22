@@ -54,7 +54,7 @@ Legend: **default** = what a new install uses; ✅ = in the reference build alre
 | Brightness / volume (Settings) | ddcutil + wpctl ✅ | DDC/CI; Pi display backlight; none (hide slider) | Auto-detect |
 | Look & feel | family name in the header, pastel theme ✅ | family name ✅, 12/24 h ✅, units ✅, first day of week ✅; accent color ✅; 🔜 light/dark, date format; 💭 languages (i18n) | |
 | Updates | manual | "Update" button in Settings ✅ (git pull + installer); automatic rollback when it doesn't start ✅ + `opensky rollback`; 🔜 settings migrations | Big for friendliness |
-| Backups | nightly git + NAS (reference build) | export/import from the phone setup page ✅ (settings + on-device data; passwords optional) | |
+| Backups | nightly git + NAS (reference build) | export/import from the phone setup page ✅ (settings + on-device data; passwords optional); nightly to USB / network folder ✅ or Dropbox ✅ (own App-folder app, `docs/dropbox-backup.md`) | |
 | Food (add-on) | Google Places + Routes ✅ | Google (own key); 💭 OpenStreetMap/Overpass (free, no key) | Later |
 
 ## Roadmap (milestones)

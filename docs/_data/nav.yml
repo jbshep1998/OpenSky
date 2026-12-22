@@ -7,6 +7,7 @@
     - { title: Settings, url: /configure.html }
     - { title: Google Calendar, url: /google-calendar.html }
     - { title: Outlook Calendar, url: /outlook-calendar.html }
+    - { title: Dropbox backup, url: /dropbox-backup.html }
 - title: Add-ons
   children:
     - { title: Music, url: /music.html }

@@ -27,6 +27,9 @@
  *     ({…, chores: {chores, rewards}, renames: [[from, to]]}: a renamed person's chores, ticks and reward follow them)
  *   Saved meals (lib/meals.js) the same way: GET /api/state → meals: {saved}; POST /api/save {…, meals: {saved}}
  *   GET /api/backup[?secrets=1] (a download: settings + on-device data, passwords only when asked) · POST /api/restore {backup}
+ *   Dropbox for backups (lib/dropbox.js): GET /api/dropbox → {connected, appKey} · POST /api/dropbox/start {appKey} → {url}
+ *     · POST /api/dropbox/finish {code} · POST /api/dropbox/disconnect · GET /api/dropbox/backups → {backups: [name]}
+ *     · POST /api/dropbox/restore {name} (the Pi fetches it: its passwords never pass through the phone)
  */
 const NodeHelper = require("node_helper");
 const http = require("http");
@@ -38,6 +41,7 @@ const { execFile } = require("child_process");
 const google = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "google-calendar.js"));
 const outlook = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "outlook-calendar.js"));
 const backup = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "backup.js"));
+const dropbox = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "dropbox.js"));
 const photos = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "photos.js"));
 const music = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "music.js"));
 const chores = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "chores.js"));
@@ -275,6 +279,15 @@ module.exports = NodeHelper.create({
     });
   },
 
+  restoreBackup(b) {
+    const keep = passwordAccess();   // restoring an older backup doesn't change who can sign in
+    const restored = backup.restore(b);
+    if (restored.includes("secrets")) saveAccess(keep);
+    console.log(`[OpenSky] phone setup: restored a backup (${restored.join(", ")})`);
+    this.sendSocketNotification("OS_SETUP_SAVED", {});
+    return restored;
+  },
+
   async handle(req, res) {
     if (!this.hostOk(req)) return this.send(res, 421, { error: "Wrong address" });
     const url = new URL(req.url, "http://x");
@@ -510,13 +523,39 @@ module.exports = NodeHelper.create({
 
     if (url.pathname === "/api/restore" && req.method === "POST") {
       const { backup: b } = await this.body(req, 20 * 1024 * 1024);
-      let restored;
-      const keep = passwordAccess();   // restoring an older backup doesn't change who can sign in
-      try { restored = backup.restore(b); } catch (e) { return this.send(res, e.status || 500, { error: e.message }); }
-      if (restored.includes("secrets")) saveAccess(keep);
-      console.log(`[OpenSky] phone setup: restored a backup (${restored.join(", ")})`);
-      this.sendSocketNotification("OS_SETUP_SAVED", {});
-      return this.send(res, 200, { ok: true, restored });
+      try { return this.send(res, 200, { ok: true, restored: this.restoreBackup(b) }); }
+      catch (e) { return this.send(res, e.status || 500, { error: e.message }); }
+    }
+
+    if (url.pathname === "/api/dropbox" && req.method === "GET") {
+      const d = readJson(SECRETS, {}).dropbox || {};
+      return this.send(res, 200, { connected: dropbox.connected(), appKey: d.appKey || "" });   // (an App key is a name, not a password)
+    }
+    if (url.pathname.startsWith("/api/dropbox/")) {
+      const what = `${req.method} ${url.pathname.slice("/api/dropbox/".length)}`;
+      try {
+        if (what === "POST start") {
+          secretsForChange();   // a damaged secrets.json is said now, not after the trip to Dropbox
+          this.dropboxPending = dropbox.startSignIn((await this.body(req)).appKey);
+          return this.send(res, 200, { url: this.dropboxPending.url });
+        }
+        if (what === "POST finish") {
+          await dropbox.finishSignIn((await this.body(req)).code, this.dropboxPending);
+          this.dropboxPending = null;
+          console.log("[OpenSky] phone setup: Dropbox connected");
+          return this.send(res, 200, { ok: true });
+        }
+        if (what === "POST disconnect") {
+          await dropbox.disconnect();
+          console.log("[OpenSky] phone setup: Dropbox disconnected");
+          return this.send(res, 200, { ok: true });
+        }
+        if (what === "GET backups") return this.send(res, 200, { backups: await backup.listDropbox() });
+        if (what === "POST restore") return this.send(res, 200, { ok: true, restored: this.restoreBackup(await backup.readDropbox((await this.body(req)).name)) });
+      } catch (e) {
+        // (never 401: that means "pair again" to the phone page)
+        return this.send(res, e.status && e.status !== 401 ? e.status : 502, { error: e.message });
+      }
     }
 
     // the Music page's other speakers: every media player Home Assistant has (address + token from secrets.json)
@@ -530,7 +569,7 @@ module.exports = NodeHelper.create({
       return this.send(res, 200, { places: backup.destinations(), status: backup.status() });
     }
     if (url.pathname === "/api/backup/run" && req.method === "POST") {
-      const st = backup.run();
+      const st = await backup.run();
       return this.send(res, st.ok ? 200 : 400, st.ok ? { ok: true, status: st } : { error: st.error, status: st });
     }
 

@@ -136,7 +136,7 @@ module.exports = NodeHelper.create({
     } else if (n === "OS_SET_PREFS_SAVE") {
       this.savePrefs((p && p.patch) || {});
     } else if (n === "OS_SET_BACKUP_RUN") {
-      const st = backup.run();
+      const st = await backup.run();
       console.log(`[OpenSky] backup now: ${st.ok ? st.file : st.error}`);
       this.sendSocketNotification("OS_SET_BACKUP", { status: st });
     } else if (n === "OS_SET_SYSTEM") {
@@ -261,9 +261,9 @@ module.exports = NodeHelper.create({
   },
 
   /* ---------- automatic backups ---------- */
-  backupIfDue() {
+  async backupIfDue() {
     if (!backup.due()) return;
-    const st = backup.run();
+    const st = await backup.run();
     console.log(`[OpenSky] nightly backup: ${st.ok ? st.file : `failed — ${st.error}`}`);
   },
 

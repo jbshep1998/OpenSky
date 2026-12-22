@@ -16,27 +16,30 @@ let passed = 0, failed = 0;
 const ok = (n, c, i) => { c ? passed++ : failed++; console.log(`${c ? "PASS" : "FAIL"}  ${n}${i !== undefined ? "  — " + JSON.stringify(i) : ""}`); };
 const b = require(path.join(__dirname, "..", "lib", "backup.js"));
 
-const plain = b.make(false), full = b.make(true);
-ok("1 a backup: settings + on-device data; passwords only when asked", plain.settings.family.name === "The Testers" && plain.data.lists && !plain.secrets && full.secrets.lists.todoist.token === "secret-token");
-ok("1b chores (next to opensky.json) are in the backup", plain.data.chores && plain.data.chores.chores[0].name === "Make the bed");
-const places = b.destinations();
-ok("2 places: the network folder, a network place from the file manager, and the home folder (missing USB left out)",
-  places.some((p) => p.kind === "network" && p.path === P("nas")) && places.some((p) => /family on nas\.local/.test(p.label)) && places.some((p) => p.kind === "folder") && !places.some((p) => /GONE/.test(p.path)), places.map((p) => p.label));
-const st = b.run();
-const files = () => fs.readdirSync(P("nas", "OpenSky-backups"));
-ok("3 back up now → OpenSky-backups/opensky-backup-<date>.json, status saved", st.ok && files().length === 1 && b.status().ok, st);
-ok("4 not due again today; due when the time has passed and the last one is older", !b.due() && b.due(new Date(Date.now() + 26 * 3600e3)));
-["2026-01-01", "2026-01-02", "2026-01-03"].forEach((d) => fs.writeFileSync(P("nas", "OpenSky-backups", `opensky-backup-${d}.json`), "{}"));
-b.run();
-ok("5 keeps only the newest N (2)", files().length === 2 && !files().includes("opensky-backup-2026-01-01.json"), files());
-fs.writeFileSync(P("cfg", "opensky.json"), JSON.stringify({ backup: { destination: "/media/pi/GONE" } }));
-const bad = b.run();
-ok("6 USB stick unplugged → a clear message, and retried within the hour", !bad.ok && /isn't plugged in/.test(bad.error) && !b.due() && b.due(new Date(Date.now() + 61 * 60e3)), bad.error);
-fs.writeFileSync(P("cfg", "opensky.json"), JSON.stringify({}));
-ok("7 no place chosen → nothing scheduled", !b.due() && /No backup place/.test(b.run().error));
-const restored = b.restore({ ...full, settings: { family: { name: "Restored" } } });
-ok("8 restore: settings, data and passwords back (old copies kept)", JSON.parse(fs.readFileSync(P("cfg", "opensky.json"))).family.name === "Restored" && restored.includes("secrets") && fs.existsSync(P("cfg", "secrets.json.bak")) && (fs.statSync(P("cfg", "secrets.json")).mode & 0o777) === 0o600);
-let err = null; try { b.restore({ hello: 1 }); } catch (e) { err = e; }
-ok("9 a file that isn't a backup is refused", err && err.status === 400);
-fs.rmSync(T, { recursive: true, force: true });
-console.log(`SUMMARY pass=${passed} fail=${failed}`);
+(async () => {
+  const plain = b.make(false), full = b.make(true);
+  ok("1 a backup: settings + on-device data; passwords only when asked", plain.settings.family.name === "The Testers" && plain.data.lists && !plain.secrets && full.secrets.lists.todoist.token === "secret-token");
+  ok("1b chores (next to opensky.json) are in the backup", plain.data.chores && plain.data.chores.chores[0].name === "Make the bed");
+  const places = b.destinations();
+  ok("2 places: the network folder, a network place from the file manager, and the home folder (missing USB left out)",
+    places.some((p) => p.kind === "network" && p.path === P("nas")) && places.some((p) => /family on nas\.local/.test(p.label)) && places.some((p) => p.kind === "folder") && !places.some((p) => /GONE/.test(p.path)), places.map((p) => p.label));
+  const st = await b.run();
+  const files = () => fs.readdirSync(P("nas", "OpenSky-backups"));
+  ok("3 back up now → OpenSky-backups/opensky-backup-<date>.json, status saved", st.ok && files().length === 1 && b.status().ok, st);
+  ok("4 not due again today; due when the time has passed and the last one is older", !b.due() && b.due(new Date(Date.now() + 26 * 3600e3)));
+  ["2026-01-01", "2026-01-02", "2026-01-03"].forEach((d) => fs.writeFileSync(P("nas", "OpenSky-backups", `opensky-backup-${d}.json`), "{}"));
+  await b.run();
+  ok("5 keeps only the newest N (2)", files().length === 2 && !files().includes("opensky-backup-2026-01-01.json"), files());
+  fs.writeFileSync(P("cfg", "opensky.json"), JSON.stringify({ backup: { destination: "/media/pi/GONE" } }));
+  const bad = await b.run();
+  ok("6 USB stick unplugged → a clear message, and retried within the hour", !bad.ok && /isn't plugged in/.test(bad.error) && !b.due() && b.due(new Date(Date.now() + 61 * 60e3)), bad.error);
+  fs.writeFileSync(P("cfg", "opensky.json"), JSON.stringify({}));
+  ok("7 no place chosen → nothing scheduled", !b.due() && /No backup place/.test((await b.run()).error));
+  const restored = b.restore({ ...full, settings: { family: { name: "Restored" } } });
+  ok("8 restore: settings, data and passwords back (old copies kept)", JSON.parse(fs.readFileSync(P("cfg", "opensky.json"))).family.name === "Restored" && restored.includes("secrets") && fs.existsSync(P("cfg", "secrets.json.bak")) && (fs.statSync(P("cfg", "secrets.json")).mode & 0o777) === 0o600);
+  let err = null; try { b.restore({ hello: 1 }); } catch (e) { err = e; }
+  ok("9 a file that isn't a backup is refused", err && err.status === 400);
+  fs.rmSync(T, { recursive: true, force: true });
+  console.log(`SUMMARY pass=${passed} fail=${failed}`);
+  process.exit(failed ? 1 : 0);
+})();
