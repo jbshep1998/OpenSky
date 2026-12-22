@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- **Back up to Dropbox:** the nightly backup can go to your own Dropbox instead of a USB stick or network folder.
+  Set it up once from phone setup → Backup → Connect Dropbox (a free Dropbox app of your own, about 5 minutes); restore
+  from there with Restore from Dropbox. Guide: [docs/dropbox-backup.md](docs/dropbox-backup.md). The Dropbox sign-in is
+  never part of a backup.
 - Fixed: on the setup page, the "Include passwords & keys" rows were drawn in the page header's place, cut off at the
   top left of a computer window.
 - **Settings from a computer on the home network:** set a password under phone setup → Sign-in and access, then open the

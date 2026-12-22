@@ -133,6 +133,59 @@ function burst(n) {
   r = await call("POST", "/api/photos/delete", { id: first.id }, as);
   ok("16 deleting removes the file", r.status === 200 && fs.readdirSync(pics).length === 0, r.body);
 
+  let codes;
+  // 16a-16f Dropbox for backups, against a fake Dropbox
+  const REFRESH = "rt-testers-dropbox-refresh", APP_KEY = "testersappkey01";
+  let refused = false;
+  const dbx = http.createServer((req, res) => {
+    let raw = ""; req.on("data", (c) => { raw += c; });
+    req.on("end", () => {
+      const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
+      if (req.url === "/oauth2/token") {
+        const f = Object.fromEntries(new URLSearchParams(raw));
+        if (f.grant_type === "authorization_code" && f.code === "good") return send(200, { access_token: "sl.testers-access", refresh_token: REFRESH, expires_in: 14400 });
+        if (f.grant_type === "refresh_token" && !refused) return send(200, { access_token: "sl.testers-access", expires_in: 14400 });
+        return send(400, { error: "invalid_grant" });
+      }
+      if (refused) return send(401, { error_summary: "invalid_access_token/.." });
+      send(200, { entries: [], has_more: false });
+    });
+  });
+  await new Promise((done) => dbx.listen(0, "127.0.0.1", done));
+  process.env.OPENSKY_DROPBOX_API_URL = process.env.OPENSKY_DROPBOX_CONTENT_URL = `http://127.0.0.1:${dbx.address().port}`;
+  const seen = [];   // every answer a Dropbox (or backup, or state) request gave
+  const dcall = async (...a) => { const x = await call(...a); seen.push(JSON.stringify(x.body)); return x; };
+  const endpoints = [["GET", "/api/dropbox"], ["POST", "/api/dropbox/start", { appKey: APP_KEY }], ["POST", "/api/dropbox/finish", { code: "good" }],
+    ["POST", "/api/dropbox/disconnect", {}], ["GET", "/api/dropbox/backups"], ["POST", "/api/dropbox/restore", { name: "opensky-backup-2026-01-01.json" }]];
+  codes = [];
+  for (const [m, u, body] of endpoints) codes.push((await dcall(m, u, body)).status);
+  ok("16a unpaired: every /api/dropbox endpoint → 401", codes.every((c) => c === 401), codes);
+  const goodSecrets = fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"), broken = '{ "lists": { "todoist": { "token": "tok-testers-123" } }, }';
+  fs.writeFileSync(process.env.OPENSKY_SECRETS, broken);
+  r = await dcall("POST", "/api/dropbox/start", { appKey: APP_KEY }, as);
+  ok("16b a damaged secrets.json → sign-in refused at the start, file left untouched", r.status === 409 && /mistake/.test(r.body.error) && !r.body.url && fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8") === broken, r.body);
+  fs.writeFileSync(process.env.OPENSKY_SECRETS, goodSecrets);
+  r = await dcall("POST", "/api/dropbox/start", { appKey: APP_KEY }, as);
+  const started = r.status === 200 && /^https:\/\/www\.dropbox\.com\/oauth2\/authorize\?/.test(r.body.url);
+  r = await dcall("POST", "/api/dropbox/finish", { code: "good" }, as);
+  const saved = JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));
+  ok("16c a paired phone connects Dropbox; the refresh token is saved on the Pi, other secrets kept",
+    started && r.status === 200 && saved.dropbox.refreshToken === REFRESH && saved.lists.todoist.token === "tok-testers-123", r.body);
+  r = await dcall("GET", "/api/dropbox", undefined, as);
+  ok("16d the phone learns it's connected and the App key", r.status === 200 && r.body.connected === true && r.body.appKey === APP_KEY, r.body);
+  await dcall("GET", "/api/dropbox/backups", undefined, as);
+  refused = true;
+  const listed = await dcall("GET", "/api/dropbox/backups", undefined, as);
+  const restored = await dcall("POST", "/api/dropbox/restore", { name: "opensky-backup-2026-01-01.json" }, as);
+  ok("16e Dropbox refusing the sign-in is not a 401 (that would mean 'pair again'), and says to connect again",
+    [listed, restored].every((x) => x.status !== 401 && x.status >= 400 && /connect it again/.test(x.body.error)) && (await call("GET", "/api/state", undefined, as)).status === 200, [listed.status, restored.status, listed.body]);
+  for (const u of ["/api/state", "/api/backup?secrets=1", "/api/backup/places", "/api/backup?secrets=0"]) await dcall("GET", u, undefined, as);
+  await dcall("POST", "/api/dropbox/disconnect", {}, as);
+  r = await dcall("GET", "/api/dropbox/backups", undefined, as);
+  ok("16f no answer ever held the refresh or access token; once disconnected, still no 401",
+    !seen.some((t) => t.includes(REFRESH) || t.includes("sl.testers-access")) && r.status !== 401 && !JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8")).dropbox.refreshToken, { answers: seen.length, after: r.status });
+  dbx.close();
+
   // 17-27 the settings password: sign in from a computer on the home network, kept while setup is closed
   const PW = "Testers-pass-2026", PW2 = "Testers-new-2027";
   const secretsNow = () => JSON.parse(fs.readFileSync(process.env.OPENSKY_SECRETS, "utf8"));
@@ -152,7 +205,7 @@ function burst(n) {
   r = await call("POST", "/api/login", { password: PW, remember: true });
   const pc = cookieOf("os_access", r.cookie || "");
   ok("22 the right password → cookie, and the cookie opens GET /api/state", r.status === 200 && pc.startsWith("os_access=") && (await call("GET", "/api/state", undefined, { Cookie: pc })).status === 200);
-  let codes = [];
+  codes = [];
   for (let i = 0; i < 5; i++) codes.push((await call("POST", "/api/login", { password: "wrong-guess-" + i })).status);
   r = await call("POST", "/api/login", { password: PW });
   ok("23 5 wrong logins → 429 (the lock also refuses the right password for a minute)", codes.every((c) => c === 401) && r.status === 429, { codes, after: r.status });

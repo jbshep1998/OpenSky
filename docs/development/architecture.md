@@ -58,6 +58,14 @@ device ("TV") flow for calendar scopes and blocks sign-in in embedded browsers �
 `type: "google"` are fetched by MMM-OpenSky-Calendars (singleEvents, 30 days back) and edited by the event editor
 (find by title + start; repeating events → 409). Tests: tools/test-google.js (fake Google), setup scenario.
 
+## Dropbox backups (lib/dropbox.js)
+Optional backup destination `"destination": "dropbox"` (lib/backup.js; listed only while connected). Same guided
+sign-in as Google: the user's own App-folder app, PKCE (no secret), the code pasted on the phone; scopes
+files.metadata.read + files.content.read/write; `secrets.json → dropbox { appKey, refreshToken }`, always left out of
+backups (make() and restore() both keep it). Files: `/OpenSky-backups/opensky-backup-YYYY-MM-DD.json` in the app
+folder, replaced per day; old ones removed after the upload. Node helper routes `/api/dropbox/*` in
+MMM-OpenSky-Setup; user guide: [dropbox-backup.md](../dropbox-backup.md).
+
 ## Phone setup (MMM-OpenSky-Setup)
 The node helper runs a plain `http` server on 0.0.0.0:`setup.port` (8090) **only while the pairing card is open**
 (stops after 30 quiet minutes or Finish). Pairing: 6-digit code (crypto.randomInt, 10 min, timing-safe compare,

@@ -240,7 +240,7 @@ Module.register("MMM-OpenSky-Settings", {
     const custom = /^#/.test(P.prefs.accent) ? P.prefs.accent : null;   // a color code (look.accent "#rrggbb")
     if (this.hexDraft == null) this.hexDraft = custom || "";
     const placeOpts = [["", "Off"], ...P.places.map((x) => [x.path, x.label + (x.freeMB != null ? ` · ${x.freeMB >= 1024 ? Math.round(x.freeMB / 1024) + " GB" : x.freeMB + " MB"} free` : "")])];
-    if (P.backup.destination && !P.places.some((x) => x.path === P.backup.destination)) placeOpts.push([P.backup.destination, `${P.backup.destination} (not available now)`]);
+    if (P.backup.destination && !P.places.some((x) => x.path === P.backup.destination)) placeOpts.push([P.backup.destination, `${P.backup.destination === "dropbox" ? "Dropbox" : P.backup.destination} (not available now)`]);
     const st = P.status || {};
     const last = st.last ? `${st.ok ? "Last backup" : "Last try"}: ${new Date(st.last).toLocaleString(config.locale || "en-US", { dateStyle: "medium", timeStyle: "short" })}${st.ok ? " ✓" : " — " + esc(st.error || "")}` : "No automatic backup yet.";
     box.innerHTML = `
@@ -286,6 +286,7 @@ Module.register("MMM-OpenSky-Settings", {
         <div class="ost-row">${this.toggle("secrets", P.backup.includeSecrets)}<span class="ost-label">Include passwords &amp; keys</span></div>
         <div class="ost-note${st.ok === false ? " ost-bad" : ""}">${last}</div>
         <div class="ost-note">Plug in a USB stick, or open a network folder on the Pi, and it shows up in the list.</div>
+        ${P.places.some((x) => x.path === "dropbox") ? "" : `<div class="ost-note">Dropbox: connect it with Set up from your phone → Backup.</div>`}
         <div class="ost-buttons"><button class="ost-btn ost-backup-now">Back up now</button></div>
       </section>`;
     // pages

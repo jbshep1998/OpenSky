@@ -1108,7 +1108,7 @@
     const auto = el("div", { class: "auto-backup" });
     const drawAuto = (places, st) => {
       const opts = [["", "Off — no automatic backups"], ...places.map((p) => [p.path, `${p.label}${p.freeMB != null ? ` · ${p.freeMB >= 1024 ? `${Math.round(p.freeMB / 1024)} GB` : `${p.freeMB} MB`} free` : ""}`])];
-      if (S.backup.destination && !places.some((p) => p.path === S.backup.destination)) opts.push([S.backup.destination, `${S.backup.destination} (not available right now)`]);
+      if (S.backup.destination && !places.some((p) => p.path === S.backup.destination)) opts.push([S.backup.destination, `${S.backup.destination === "dropbox" ? "Dropbox" : S.backup.destination} (not available right now)`]);
       const last = st && st.last ? `${st.ok ? "Last backup" : "Last try"}: ${new Date(st.last).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}${st.ok ? " ✓" : ` — ${st.error}`}` : "No automatic backup yet.";
       auto.replaceChildren(
         el("h4", { class: "sub-title" }, "Automatic backups"),
@@ -1119,6 +1119,7 @@
           field("Keep", select([[7, "7 backups"], [14, "14 backups"], [30, "30 backups"], [90, "90 backups"]], Number(S.backup.keep) || 14, (v) => { S.backup.keep = Number(v); change(); }))),
         el("div", { class: "line top" }, el("span", {}, el("b", {}, "Include passwords & keys"), el("small", {}, "A complete copy; keep that place private")),
           toggle(!!S.backup.includeSecrets, (v) => { S.backup.includeSecrets = v; change(); }, "Include passwords in automatic backups")),
+        dropboxBox(),
         el("p", { class: `hint${st && st.ok === false ? " bad" : ""}` }, last),
         el("button", { type: "button", class: "btn block", onclick: async (e) => {
           if (dirty) return toast("Save first, then back up", "bad");
@@ -1127,8 +1128,78 @@
           catch (x) { toast(x.message, "bad"); api("GET", "/api/backup/places").then((d) => drawAuto(d.places, d.status), () => {}); }
         } }, "Back up now"));
     };
+    const loadAuto = () => Promise.all([api("GET", "/api/backup/places"), api("GET", "/api/dropbox")]).then(([d, x]) => { dbx = x; drawAuto(d.places, d.status); },
+      (e) => auto.replaceChildren(el("p", { class: "hint bad" }, e.message)));
+
+    // Dropbox: connect once (guided), then it's one of the places above; its backups can be restored from here
+    let dbx = { connected: false, appKey: "" };
+    const dropboxBox = () => el("div", { class: "dropbox-box" }, ...(dbx.connected ? [
+      el("p", { class: "good-note" }, "Dropbox is connected ✓"),
+      el("button", { type: "button", class: "btn block", onclick: restoreFromDropbox }, "Restore from Dropbox"),
+      el("button", { type: "button", class: "link", onclick: disconnectDropbox }, "Disconnect Dropbox")
+    ] : [el("button", { type: "button", class: "btn block", onclick: connectDropbox }, "Connect Dropbox")]));
+
+    function connectDropbox() {
+      let key = dbx.appKey, code = "", link = "", err = "", working = false;
+      const close = sheet("Connect Dropbox", (b) => {
+        const run = async (fn) => { working = true; err = ""; draw(); try { await fn(); } catch (e) { err = e.message; } working = false; draw(); };
+        const draw = () => b.replaceChildren(
+          el("p", { class: "hint" }, "Backups go to a folder of their own. OpenSky can't see anything else in your Dropbox."),
+          el("details", { class: "help", open: !dbx.appKey && !link },
+            el("summary", {}, "First: your own Dropbox app key (once, about 5 minutes)"),
+            el("ol", { class: "steps" },
+              el("li", {}, el("a", { href: "https://www.dropbox.com/developers/apps/create", target: "_blank", rel: "noopener" }, "Open Dropbox's Create app page"), el("span", {}, " and sign in.")),
+              el("li", {}, "Choose “Scoped access”, then “App folder”. Give it a name nobody else has used, like “OpenSky Smith family” → Create app."),
+              el("li", {}, "Permissions tab: tick files.metadata.read, files.content.write and files.content.read → Submit."),
+              el("li", {}, "Settings tab: copy the App key below. The App secret isn't needed."))),
+          ...(link ? [
+            el("a", { class: "btn primary block", href: link, target: "_blank", rel: "noopener" }, "Allow OpenSky in Dropbox"),
+            el("p", { class: "hint" }, "Dropbox then shows a code. Copy it, come back here and paste it."),
+            field("Code from Dropbox", text(code, (v) => { code = v.trim(); }, { autocapitalize: "off", spellcheck: "false" })),
+            el("button", { type: "button", class: "btn primary block", disabled: working, onclick: () => run(async () => {
+              await api("POST", "/api/dropbox/finish", { code });
+              close();
+              S.backup.destination = "dropbox"; change();
+              toast("Dropbox connected — tap Save to back up there every night", "good");
+              loadAuto();
+            }) }, working ? "One moment…" : "Connect")
+          ] : [
+            field("App key", text(key, (v) => { key = v.trim(); }, { autocapitalize: "off", spellcheck: "false" })),
+            el("button", { type: "button", class: "btn primary block", disabled: working, onclick: () => run(async () => { link = (await api("POST", "/api/dropbox/start", { appKey: key })).url; }) }, working ? "One moment…" : "Next")
+          ]),
+          err ? el("p", { class: "hint bad" }, err) : "");
+        draw();
+      }, [["Cancel", "", () => {}]]);
+    }
+
+    function disconnectDropbox() {
+      sheet("Disconnect Dropbox?", (b) => b.append(el("p", { class: "hint" }, "Backups already in Dropbox stay there. New ones stop until you choose another place.")),
+        [["Cancel", "", () => {}], ["Disconnect", "primary", () => {
+          api("POST", "/api/dropbox/disconnect").then(() => {
+            if (S.backup.destination === "dropbox") { delete S.backup.destination; change(); }
+            toast("Dropbox disconnected", "good"); loadAuto();
+          }, (x) => toast(x.message, "bad"));
+        }]]);
+    }
+
+    async function restoreFromDropbox(e) {
+      const btn = e.currentTarget; btn.disabled = true;
+      let names;
+      try { names = (await api("GET", "/api/dropbox/backups")).backups; } catch (x) { return toast(x.message, "bad"); } finally { btn.disabled = false; }
+      if (!names.length) return toast("No backups in Dropbox yet", "bad");
+      const day = (n) => new Date(`${n.slice(15, 25)}T12:00`).toLocaleDateString([], { dateStyle: "full" });
+      let name = names[0];
+      sheet("Restore from Dropbox", (b) => b.append(
+        field("Backup from", select(names.map((n) => [n, day(n)]), name, (v) => { name = v; })),
+        el("p", { class: "hint" }, "It replaces this screen's settings, lists and other data, and its passwords if the backup has them."),
+        el("p", { class: "hint" }, "The current files are kept as .bak copies on the Pi.")),
+      [["Cancel", "", () => {}], ["Restore", "primary", () => {
+        api("POST", "/api/dropbox/restore", { name }).then(() => { toast("Restored — tap Finish to restart the screen", "good"); load().then(() => { saved = true; renderBar(); }); }, (x) => toast(x.message, "bad"));
+      }]]);
+    }
+
     auto.append(el("p", { class: "hint" }, "Looking for places to back up to…"));
-    api("GET", "/api/backup/places").then((d) => drawAuto(d.places, d.status), (e) => auto.replaceChildren(el("p", { class: "hint bad" }, e.message)));
+    loadAuto();
 
     return section("backup", "backup", "Backup", "Keep a copy of this screen's setup — handy for a new SD card or a new Pi",
       el("h4", { class: "sub-title" }, "Download a copy"),

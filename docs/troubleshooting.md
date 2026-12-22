@@ -44,6 +44,9 @@ after a week is a Google app left in "Testing": publish it.
 ## Outlook calendar (with editing) problems
 See the "Problems" list at the end of [outlook-calendar.md](outlook-calendar.md).
 
+## Dropbox backup problems
+See the "Problems" table at the end of [Dropbox backup](dropbox-backup.md). Find the exact message there.
+
 ## iCloud / CalDAV calendar problems
 - **"was refused — check the username and (app-specific) password"**: iCloud needs an **app-specific password** (appleid.apple.com → Sign-In and Security). Your normal Apple ID password won't work.
 - **"Calendar … not found in that account"**: `calendar` in `secrets.json` must match the name in the Calendar app exactly.

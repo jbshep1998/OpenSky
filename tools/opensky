@@ -88,8 +88,8 @@ case "${1:-help}" in
            export OPENSKY_SETTINGS="$CONFIG/opensky.json" OPENSKY_SECRETS="$CONFIG/secrets.json" \
                   OPENSKY_LOCAL_CALENDAR="$CONFIG/local-calendar.json" OPENSKY_LOCAL_LISTS="$CONFIG/lists.json"
            NODE="$(command -v node || echo "$RUNTIME/node/bin/node")"; [ -x "$NODE" ] || NODE="$RUNTIME/node/bin/node"
-           "$NODE" -e 'global.root_path = process.argv[1]; const b = require(process.argv[2]); const s = b.run();
-             if (s.ok) console.log("Backed up ✓ " + s.file); else { console.log("Backup failed: " + s.error); process.exit(1); }' "$RUNTIME/MagicMirror" "$REPO/lib/backup.js" ;;
+           "$NODE" -e 'global.root_path = process.argv[1]; require(process.argv[2]).run().then((s) => {
+             if (s.ok) console.log("Backed up ✓ " + s.file); else { console.log("Backup failed: " + s.error); process.exit(1); } });' "$RUNTIME/MagicMirror" "$REPO/lib/backup.js" ;;
   run)     # run in this terminal (for testing; Ctrl+C to stop)
            export OPENSKY_SETTINGS="$CONFIG/opensky.json" OPENSKY_SECRETS="$CONFIG/secrets.json" \
                   OPENSKY_LOCAL_CALENDAR="$CONFIG/local-calendar.json" OPENSKY_LOCAL_LISTS="$CONFIG/lists.json" \
