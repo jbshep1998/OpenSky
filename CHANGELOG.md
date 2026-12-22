@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Fixed: on the setup page, the "Include passwords & keys" rows were drawn in the page header's place, cut off at the
+  top left of a computer window.
 - **Settings from a computer on the home network:** set a password under phone setup → Sign-in and access, then open the
   setup address from a Mac or PC on your Wi-Fi and sign in (the code on the screen still works; turn it off there).
 - **Documentation website:** [cosmojm.github.io/OpenSky](https://cosmojm.github.io/OpenSky/) — the docs with a menu,
