@@ -1,6 +1,7 @@
 /* OpenSky-style dashboard card for Home Assistant.
  * Install: copy to /config/www/, add /local/opensky-dashboard.js as a JavaScript module resource, then use
  * a panel view holding one card: { type: "custom:opensky-dashboard", groups, climates, cameras, ... }.
+ * theme: "light" or "dark" fixes the look; leave it out to follow Home Assistant.
  * Laid out for a 1920x1080 wall screen and scaled to fit any other size.
  */
 (() => {
@@ -87,7 +88,8 @@
 
     _render() {
       if (!this._config || !this._hass) return;
-      const dark = !!this._hass.themes?.darkMode;
+      const t = this._config.theme; // "light", "dark", or follow Home Assistant
+      const dark = t ? t === "dark" : !!this._hass.themes?.darkMode;
       const key = dark + this._watched().map((id) => { const s = this._state(id); return s ? s.state + s.last_updated : "-"; }).join();
       if (key === this._key) return; // nothing shown here changed
       this._key = key;
