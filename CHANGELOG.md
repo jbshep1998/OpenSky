@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Photos from Dropbox:** the slideshow can show the photos in the `Photos` folder of your Dropbox app folder, using
+  the same connection as Dropbox backups. Choose it under phone setup → Photos → Dropbox. The Pi keeps screen-sized
+  copies, so they keep showing without internet. Guide: [docs/configure.md](docs/configure.md#photos-from-dropbox).
 - **Cameras:** a doorbell or another RTSP camera (UniFi Protect and others) as a page of its own, live when you open
   it. Add it from phone setup → Cameras → Add a camera, and test it there. It streams only while the page is open and
   pauses after 5 minutes without a touch; no sound, recording or ring pop-up. Needs ffmpeg

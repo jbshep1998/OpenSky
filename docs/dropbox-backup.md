@@ -6,6 +6,8 @@ don't need a USB stick or a network folder.
 Setup needs a Dropbox app of your own. It's free and you only do it once, about 5 minutes. OpenSky can only see its
 own folder in your Dropbox, nothing else.
 
+The same connection can also feed the photo slideshow: see [Photos from Dropbox](configure.md#photos-from-dropbox).
+
 ## 1. Make a Dropbox app (on a computer)
 1. Open **<https://www.dropbox.com/developers/apps/create>** and sign in.
 2. Choose **Scoped access**, then **App folder**. Give it a name nobody else has used, like `OpenSky Smith family`
@@ -52,7 +54,7 @@ folder), then **Restore from Dropbox** and **Finish**.
 
 ## Disconnect
 On the phone page: **Backup → Disconnect Dropbox**. Backups already in Dropbox stay there; new ones stop until you
-choose another place. You can also remove OpenSky's access from the connected apps in your Dropbox account settings.
+choose another place. If the slideshow uses Dropbox, it needs the connection too. You can also remove OpenSky's access from the connected apps in your Dropbox account settings.
 
 ## Problems
 The messages are the ones OpenSky shows on the phone or the screen.
