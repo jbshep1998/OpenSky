@@ -5,11 +5,12 @@
  * The camera's address stays on the Pi (secrets.json → cameras.<key>.url); this page only gets pictures.
  */
 Module.register("MMM-OpenSky-Camera", {
-  defaults: { key: "front-door", title: "Front Door", pauseMinutes: 5 },
+  defaults: { key: "front-door", title: "Front Door", pauseMinutes: 5, ring: false, ringSeconds: 60, ringPort: null },
 
   getStyles() { return ["MMM-OpenSky-Camera.css"]; },
 
   start() {
+    this.sendSocketNotification("OS_CAM_HELLO", { key: this.config.key, ring: this.config.ring === true, port: this.config.ringPort });
     this.watching = false;
     this.lastTouch = Date.now();
     ["pointerdown", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, () => { this.lastTouch = Date.now(); }, { capture: true, passive: true }));
@@ -50,10 +51,20 @@ Module.register("MMM-OpenSky-Camera", {
   },
 
   socketNotificationReceived(n, p) {
-    if (!p || p.key !== this.config.key || !this.watching) return;
+    if (!p || p.key !== this.config.key) return;
+    if (n === "OS_CAM_RING") return this.rang();
+    if (!this.watching) return;
     if (n === "OS_CAM_PICTURE") this.draw(p.jpeg);
     else if (n === "OS_CAM_RETRY") { this.root.querySelector(".ocm-live").hidden = true; this.say("connecting", "Reconnecting…"); }
     else if (n === "OS_CAM_ERROR") { this.watching = false; this.clearView(); this.say("error", "No picture", p.message, "Try again"); }
+  },
+
+  // someone rang: the sidebar wakes the screen and turns to this page
+  rang() {
+    this.lastTouch = Date.now();
+    this.sendNotification("OPENSKY_DOORBELL", { key: this.config.key, seconds: this.config.ringSeconds });
+    // already on this page but paused, or showing an error: MMM-pages won't "resume" it
+    setTimeout(() => { if (!this.hidden && !this.watching) this.watch(); }, 800);
   },
 
   watch() {

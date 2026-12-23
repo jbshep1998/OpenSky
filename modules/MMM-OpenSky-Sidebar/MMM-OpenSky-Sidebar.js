@@ -9,7 +9,7 @@
  *
  * Notifications sent: PAGE_CHANGED (MMM-pages), OPENSKY_IDLE_RESET, OPENSKY_SCREEN_SLEEP (true/false),
  * OPENSKY_SETTINGS_OPEN, HIDE_KEYBOARD.   Received: PAGE_CHANGED, OPENSKY_WAKE (e.g. a timer finished),
- * OPENSKY_SLEEP (e.g. the Settings sleep schedule), OPENSKY_ACTIVITY (a touch inside an embedded page),
+ * OPENSKY_DOORBELL {key, seconds} (a camera's doorbell rang), OPENSKY_SLEEP (e.g. the Settings sleep schedule), OPENSKY_ACTIVITY (a touch inside an embedded page),
  * OPENSKY_TOAST { message, type: "error" | "success" | "info" } (the shared toast; the sidebar is always on screen).
  */
 Module.register("MMM-OpenSky-Sidebar", {
@@ -111,6 +111,8 @@ Module.register("MMM-OpenSky-Sidebar", {
       this.syncActive();
     } else if (n === "OPENSKY_WAKE") {
       this.wake();
+    } else if (n === "OPENSKY_DOORBELL" && payload) {
+      this.doorbell(payload);
     } else if (n === "OPENSKY_ACTIVITY") {   // a touch inside an embedded page (MMM-OpenSky-Embed)
       this.lastActivity = Date.now(); this.idleHandled = false;
     } else if (n === "OPENSKY_SLEEP") {
@@ -177,6 +179,36 @@ Module.register("MMM-OpenSky-Sidebar", {
   uiBusy() {
     return document.body.classList.contains("kb-open") ||
       !!document.querySelector(".calendar-editor-overlay, .osl-overlay, .osp-overlay, .osu-overlay, .os-pop-overlay, .ost-overlay:not([hidden]), .timer-banner:not([hidden])");
+  },
+
+  /* ---------------- doorbell ---------------- */
+  // Show the camera that rang, even from sleep or the photo frame. Untouched, the screen goes back to what it was
+  // doing after `seconds`; touched, it stays (the usual return to Home applies).
+  doorbell({ key, seconds }) {
+    const page = this.config.pages.find((p) => p.key === key);
+    if (!page) return;
+    const ring = this.ring;   // a second ring while showing: keep what was there before the first
+    const was = ring && ring.shownAt === this.lastActivity ? ring : { index: this.activeIndex, asleep: this.isAsleep(), frame: this.frameOn };
+    if (ring) clearTimeout(ring.timer);
+    this.wake();
+    if (this.config.screenServiceUrl) fetch(`${this.config.screenServiceUrl}/monitor/on`, { mode: "no-cors", signal: AbortSignal.timeout(3000) }).catch(() => {});
+    this.sendNotification("OPENSKY_FRAME_CLOSE");
+    this.sendNotification("OPENSKY_IDLE_RESET");   // closes popups and Settings
+    this.sendNotification("HIDE_KEYBOARD");
+    this.goPage(page.index);
+    this.lastActivity = Date.now();
+    this.idleHandled = false;
+    const now = { index: was.index, asleep: was.asleep, frame: was.frame, shownAt: this.lastActivity };
+    now.timer = setTimeout(() => this.doorbellDone(now), Math.max(10, Number(seconds) || 60) * 1000);
+    this.ring = now;
+  },
+
+  doorbellDone(ring) {
+    this.ring = null;
+    if (ring.shownAt !== this.lastActivity) return;   // someone touched the screen: leave it
+    if (ring.index !== this.activeIndex) this.goPage(ring.index);
+    if (ring.asleep) this.sleep();
+    else if (ring.frame) this.sendNotification("OPENSKY_FRAME_REQUEST");
   },
 
   /* ---------------- DOM ---------------- */

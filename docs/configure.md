@@ -165,7 +165,36 @@ The menu names can differ between Protect versions.
 
 The camera only streams while its page is open: leaving the page, the return to Home and the screen going to sleep
 stop it, and after 5 minutes without a touch it pauses (**Keep watching** starts it again). There's no sound, no
-talking back, no recording, and nothing pops up when someone rings.
+talking back, no recording. (A ring can bring the camera up, see below.)
+
+### When the doorbell rings
+The camera can come up on the screen by itself when someone rings.
+
+1. Phone setup → **Cameras** → tap the camera (or **Add a camera**).
+2. Turn on **Show this camera when the doorbell rings**.
+3. Copy the **Ring address** that appears.
+4. Tap **Done** (or **Add**), then **Finish** (on a computer: **Save and update screen**).
+5. In UniFi Protect: **Alarm Manager** → **Create Alarm** → activity **Ring** → your doorbell → action **Webhook** →
+   **Custom Webhook** → paste the address (GET or POST both work) → **Test Alarm**.
+
+The screen wakes and shows the camera. After 60 seconds with no touch it goes back to what it was doing, including
+sleep. If someone touches the screen, the camera stays until you go Home as usual.
+
+- **Home network only:** the address answers only calls from the home network. Treat it like a password.
+- The doorbell system must be able to reach the Pi on port 8095 (with separate VLANs you may need a firewall rule).
+- Give the Pi a fixed IP address: the ring address contains it. If the address changes, copy the new one.
+- Any system that can call a web address works, not only UniFi Protect.
+
+Phone setup saves these for you. By hand, in `opensky.json`:
+```json
+"cameras": { "front-door": { "title": "Front Door", "ring": true, "ringSeconds": 60 } },
+"doorbell": { "port": 8095 }
+```
+`ringSeconds` (default 60) and `doorbell.port` (default 8095) are optional. The token goes in `secrets.json`:
+```json
+"cameras": { "front-door": { "ringToken": "…" } }
+```
+The token is 24 to 64 letters, digits, `_` or `-`.
 
 **By hand,** in `opensky.json`:
 ```json

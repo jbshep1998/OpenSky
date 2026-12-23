@@ -44,7 +44,7 @@ Legend: **default** = what a new install uses; ✅ = in the reference build alre
 | Weather (header + day tiles) | OpenWeatherMap (header) + Open-Meteo (7-day) ✅ | **Open-Meteo** default (no key) ✅; OpenWeatherMap ✅; 💭 NWS, Met.no | °F/°C, location by address search |
 | Photos | Immich ✅ | **local folder / USB stick** default ✅; Immich ✅; Dropbox ✅ (same connection as backups); 🔜 PhotoPrism; Nextcloud/WebDAV; iCloud shared album link; 💭 Google Photos (API is very limited now) | Portrait pairing ✅ |
 | Smart Home page | Home Assistant dashboard (webview) ✅ | Home Assistant; **any URL** embed; none | Generic "embedded page" with optional PIN |
-| Cameras (doorbell) | — | any RTSP camera, incl. UniFi Protect ✅ (live page on demand, through ffmpeg); 💭 sound, pop-up when someone rings | |
+| Cameras (doorbell) | — | any RTSP camera, incl. UniFi Protect ✅ (live page on demand, through ffmpeg); ✅ pop-up when the doorbell rings (ring address, `lib/ring.js`); 💭 sound | |
 | HA integration | screen switch/sensor, presence, sleep helpers ✅ | optional: auto-create HA entities via MQTT discovery or a small HA integration 💭 | Reference build uses REST + templates |
 | Header countdown pill | US holidays + birthdays ✅ | holidays by **country** ✅ (US: Google list; ~200 others: Nager.Date, + regions); birthdays from a calendar or a list | Themed icons ✅ |
 | Sports pill | Patriots (ESPN) ✅ | pick any team ✅: NFL/NBA/MLB/NHL/MLS/college/EPL (ESPN); off by default | ESPN API is unofficial → can break |

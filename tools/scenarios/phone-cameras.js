@@ -1,5 +1,5 @@
 // Phone setup → Cameras, the way a person does it: add a camera (test it first), save, open it again (the address is
-// never shown), remove it. Against a stand-in rtsps camera. Uses writable copies of the settings (tools/out).
+// never shown), remove it. The doorbell's ring: the switch shows the address to paste, saved with its token. Against a stand-in rtsps camera. Uses writable copies of the settings (tools/out).
 // Needs ffmpeg and openssl.
 const fs = require("fs"), path = require("path");
 const standIn = require("../fixtures/rtsp-camera.js");
@@ -53,8 +53,23 @@ module.exports = async (page, h, app) => {
     ok("Test the camera with the right address → its picture, before anything is saved", !s.err && s.picture && s.picture[0] === 810 && !(secrets().cameras || {})["front-door"], s);
     await phone.evaluate(() => document.querySelector(".sheet .cam-shot").scrollIntoView({ block: "center" })); await h.sleep(500);
     await phone.screenshot({ path: path.join(OUT, "camera-phone.png") });
+    // the doorbell's ring: the switch shows the address to paste into the doorbell system
+    const ringField = () => phone.evaluate(() => document.querySelector(".sheet .cam-ring input")?.value || "");
+    const flip = () => tap(".sheet .switch-line .toggle", null);
+    ok("the ring is off for a new camera: no ring address", (await phone.evaluate(() => document.querySelector(".sheet .switch-line .toggle")?.getAttribute("aria-checked"))) === "false" && !(await ringField()));
+    await flip();
+    await until(ringField, 20);
+    const address = await ringField(), ringToken = address.split("/ring/")[1] || "";
+    ok("switched on → a ring address: this computer's address, port 8095, a long random token", /^http:\/\/(?!127\.|localhost)[^/]+:8095\/ring\/[0-9a-f]{48}$/.test(address), address.replace(ringToken, "<token>"));
+    ok("…and nothing is saved yet", !(secrets().cameras || {})["front-door"]);
+    await flip(); await flip(); await until(ringField, 20);
+    ok("off and on again: the same address", (await ringField()) === address);
+    await phone.evaluate(() => document.querySelector(".sheet .cam-ring").scrollIntoView({ block: "end" })); await h.sleep(500);
+    await phone.screenshot({ path: path.join(OUT, "camera-phone-ring.png") });
     await tap(".sheet-foot .btn", "Add");
     ok("save", await save());
+    ok("saved: ring on in opensky.json, the ring token only in secrets.json",
+      settings().cameras["front-door"].ring === true && secrets().cameras["front-door"].ringToken === ringToken && !JSON.stringify(settings()).includes(ringToken), { cameras: settings().cameras });
     ok("saved: the camera and its page in opensky.json, the address only in secrets.json",
       settings().cameras["front-door"].title === "Front Door" && settings().pages.includes("front-door") && secrets().cameras["front-door"].url === URL_OK && !JSON.stringify(settings()).includes(TOKEN), { cameras: settings().cameras, pages: settings().pages });
 
@@ -68,11 +83,25 @@ module.exports = async (page, h, app) => {
     ok("opened again: the address isn't shown anywhere on the page", /Saved/.test(s.placeholder) && !s.value && !(await phone.evaluate(() => document.documentElement.outerHTML)).includes(TOKEN), s);
     s = await test();
     ok("…and can still be tested", !s.err && !!s.picture, s);
+    await until(ringField, 20);
+    ok("opened again: the switch is on, with the same ring address", (await ringField()) === address);
+    await flip();
+    ok("switched off: the address goes", !(await ringField()));
+    await tap(".sheet-foot .btn", "Done");
+    await save();
+    ok("saved off: no \"ring\" on the camera", !("ring" in settings().cameras["front-door"]), settings().cameras);
+    await tap("#cameras .row", null);
+    await flip(); await until(ringField, 20);
+    ok("switched on again later: the saved token is used again", (await ringField()) === address);
+    await tap(".sheet-foot .btn", "Done");
+    await save();
+    ok("…and it is saved", settings().cameras["front-door"].ring === true && secrets().cameras["front-door"].ringToken === ringToken);
+    await tap("#cameras .row", null);
     await tap(".sheet-foot .btn", "Remove");
     await save();
     ok("Remove: the camera, its page and its address are gone",
       !(settings().cameras || {})["front-door"] && !settings().pages.includes("front-door") && !(secrets().cameras || {})["front-door"], { cameras: settings().cameras, pages: settings().pages, secrets: Object.keys(secrets().cameras || {}) });
-    ok("nothing is left streaming; the token never reaches the log", (await until(() => cam.watching() === 0, 12)) && !h.serverLog().includes(TOKEN));
+    ok("nothing is left streaming; the tokens never reach the log", (await until(() => cam.watching() === 0, 12)) && !h.serverLog().includes(TOKEN) && !h.serverLog().includes(ringToken));
   } finally { cam.close(); }
 
   const f = Object.entries(R).filter(([, v]) => !v).map(([k]) => k);
