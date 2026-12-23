@@ -746,9 +746,20 @@
     return box;
   }
 
+  // Dropbox photos use the same connection as Dropbox backups
+  function dropboxPhotos() {
+    const status = el("p", { class: "hint" }, "Looking…");
+    api("GET", "/api/dropbox").then((d) => {
+      status.className = d.connected ? "good-note" : "hint bad";
+      status.textContent = d.connected ? "Dropbox is connected ✓" : "Dropbox isn't connected yet. Connect it under Backup → Connect Dropbox.";
+    }, (x) => { status.className = "hint bad"; status.textContent = x.message; });
+    return el("div", {}, status,
+      el("p", { class: "hint" }, "Put photos in the Photos folder inside your app's folder in Dropbox. New ones show up within about 10 minutes."));
+  }
+
   function photosCard() {
     const P = S.photos, body = el("div");
-    const mode = P.enabled === false ? "off" : P.provider === "immich" ? "immich" : "folder";
+    const mode = P.enabled === false ? "off" : P.provider === "immich" || P.provider === "dropbox" ? P.provider : "folder";
     const draw = (m) => body.replaceChildren(...(m === "folder" ? [
       field("Folder on the Pi", text(P.folder || "~/Pictures", (v) => { P.folder = v.trim(); change(); }), "Add photos below, copy them over the network — or use a USB stick:"),
       el("div", { class: "line" }, el("span", {}, el("b", {}, "USB stick"), el("small", {}, "Photos in a folder named “OpenSky” on a stick")), toggle(P.usb !== false, (v) => { P.usb = v; change(); }, "USB stick")),
@@ -756,10 +767,10 @@
     ] : m === "immich" ? [
       field("Immich address", text(P.url, (v) => { P.url = v.trim(); change(); }, { placeholder: "http://192.168.1.20:2283", inputmode: "url", autocapitalize: "off" })),
       field("Immich API key", secretInput("photos.immich.apiKey", "Paste the key"), "In Immich: Account Settings → API Keys.")
-    ] : [el("p", { class: "hint" }, "No photo card — the lists get more room.")]));
+    ] : m === "dropbox" ? [dropboxPhotos()] : [el("p", { class: "hint" }, "No photo card — the lists get more room.")]));
     draw(mode);
     return section("photos", "photos", "Photos", "A slideshow on the Home page",
-      seg([["folder", "On the Pi"], ["immich", "Immich"], ["off", "Off"]], mode, (m) => { P.enabled = m !== "off"; if (m !== "off") P.provider = m; change(); draw(m); }),
+      seg([["folder", "On the Pi"], ["dropbox", "Dropbox"], ["immich", "Immich"], ["off", "Off"]], mode, (m) => { P.enabled = m !== "off"; if (m !== "off") P.provider = m; change(); draw(m); }),
       body,
       field("Change photo every", select([[15, "15 seconds"], [30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"]], Number(P.intervalSeconds) || 30, (v) => { P.intervalSeconds = Number(v); change(); })),
       field("Photo frame after", select([[0, "Never"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]], "frameMinutes" in P ? Number(P.frameMinutes) : 10, (v) => { P.frameMinutes = Number(v); change(); }),
