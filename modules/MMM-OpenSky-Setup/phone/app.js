@@ -978,7 +978,21 @@
 
   function cameraSheet(k) {
     const c = k ? S.cameras[k] || {} : {}, saved = !!k && isSet(`cameras.${k}.url`);
-    const d = { title: k ? c.title || k : "", url: "" };
+    const d = { title: k ? c.title || k : "", url: "", ring: c.ring === true, token: "" };
+    // the doorbell's ring: the address to paste into the doorbell system (its token is made here, saved with the rest)
+    const ringBox = el("div", { class: "cam-ring" });
+    const showRing = async () => {
+      ringBox.replaceChildren();
+      if (!d.ring) return;
+      try {
+        const r = await api("POST", "/api/camera/ring", { key: k || "" });
+        if (!d.ring) return;
+        d.token = (k && pending[`cameras.${k}.ringToken`]) || r.token || d.token || Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
+        d.saved = d.token === r.token;
+        ringBox.replaceChildren(field("Ring address", el("input", { type: "text", class: "input", readonly: true, value: r.base + d.token, onclick: (e) => e.target.select() }),
+          "UniFi Protect: Alarm Manager → Create Alarm → Ring → your doorbell → Webhook → Custom Webhook. Paste this address. It works once you save these settings."));
+      } catch (e) { ringBox.replaceChildren(el("p", { class: "err" }, e.message)); }
+    };
     const err = el("p", { class: "err" }), shot = el("div", { class: "cam-shot" });
     const test = el("button", { type: "button", class: "btn", onclick: async () => {
       err.textContent = ""; shot.replaceChildren(); test.disabled = true; test.textContent = "Connecting…";
@@ -1001,6 +1015,8 @@
         if (!S.pages.includes(key)) S.pages.splice(Math.max(1, S.pages.length - (S.pages[S.pages.length - 1] === "timer" ? 1 : 0)), 0, key);
       }
       S.cameras[key] = { ...c, title: d.title };
+      if (d.ring) S.cameras[key].ring = true; else delete S.cameras[key].ring;
+      if (d.ring && d.token && !d.saved) pending[`cameras.${key}.ringToken`] = d.token;
       if (d.url) pending[`cameras.${key}.url`] = d.url;
       change(); render();
     };
@@ -1008,14 +1024,18 @@
       field("Button label", text(d.title, (v) => { d.title = v.trim(); }, { placeholder: "e.g. Front Door", maxlength: "14" })),
       field("Camera address (RTSP)", el("input", { type: "password", class: "input", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: saved ? "Saved ✓ — type to replace" : "rtsps://…", oninput: (e) => { d.url = e.target.value.trim(); } }),
         "UniFi Protect: the camera → Settings → Share Livestream → Secure RTSPS Output. Pick Medium and copy the address."),
-      test, shot, err),
+      test, shot, err,
+      el("div", { class: "switch-line" }, el("span", {}, "Show this camera when the doorbell rings"), toggle(d.ring, (v) => { d.ring = v; showRing(); }, "Show this camera when the doorbell rings")),
+      ringBox),
     [k ? ["Remove", "danger", () => {
       delete S.cameras[k];
       S.pages = S.pages.filter((p) => p !== k);
       if (isSet(`cameras.${k}`)) pending[`cameras.${k}`] = null;
       delete pending[`cameras.${k}.url`];
+      delete pending[`cameras.${k}.ringToken`];
       change(); render();
     }] : ["Cancel", "", () => {}], [k ? "Done" : "Add", "primary", save]]);
+    showRing();
   }
 
   // accent color: a palette chip, or any color as a code (#rrggbb) — typed, or picked with the phone's color picker

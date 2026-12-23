@@ -21,6 +21,7 @@
  *   Outlook sign-in (device code): GET /api/outlook → {signedIn} · POST /api/outlook/start {clientId, tenant?} → {code, link}
  *     · POST /api/outlook/poll → {waiting} | {calendars} · GET /api/outlook/calendars
  *   GET /api/music/speakers → {speakers: [{id, name, state}]} (Home Assistant media players, for the Music page)
+ *   POST /api/camera/ring {key} → {base, token} (the address a doorbell calls when someone rings)
  *   POST /api/camera/test {url} or {key} (a saved camera) → {picture: data URL} (one picture, to check the address)
  *   Photos in the Pi's folder: GET /api/photos → {folder, photos: [{id, name, size}]} · GET /api/photos/<id> (the image)
  *     · POST /api/photos?name= (the raw image as the body) · POST /api/photos/delete {id}
@@ -48,6 +49,7 @@ const music = require(path.join(global.root_path || process.cwd(), "modules", "o
 const chores = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "chores.js"));
 const meals = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "meals.js"));
 const camera = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "camera.js"));
+const ring = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "ring.js"));
 const access = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "setup-access.js"));
 
 const DRY = process.env.OPENSKY_DRY_RUN === "1";
@@ -426,6 +428,18 @@ module.exports = NodeHelper.create({
         const jpeg = await camera.snapshot(address);
         return this.send(res, 200, { picture: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
       } catch (e) { return this.send(res, 400, { error: e.message }); } finally { this.cameraTest = false; }
+    }
+
+    // the address a doorbell system calls (lib/ring.js): where this Pi answers, and the camera's saved token if any.
+    // Shown to a signed-in phone on purpose: it has to be copied into the doorbell system.
+    if (url.pathname === "/api/camera/ring" && req.method === "POST") {
+      const { key } = await this.body(req);
+      const token = /^[a-z][a-z0-9-]{0,30}$/.test(key || "") ? readJson(SECRETS, {})?.cameras?.[key]?.ringToken : null;
+      // the Pi's address as this phone reached it (a Pi can have several; a .local name may not work for a console)
+      let ip = String(req.socket.localAddress || "").replace(/^::ffff:/, "");
+      if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip) || ip.startsWith("127.")) ip = this.addresses().ips[0] || this.addresses().host;
+      const port = Number(readJson(SETTINGS, {})?.doorbell?.port) || ring.PORT;
+      return this.send(res, 200, { base: `http://${ip}:${port}/ring/`, token: ring.TOKEN.test(token || "") ? token : null });
     }
 
     if (url.pathname === "/api/geocode" && req.method === "GET") {

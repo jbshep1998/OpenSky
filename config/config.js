@@ -303,7 +303,15 @@ for (const [key, c] of Object.entries(cameras)) {
     module: "MMM-OpenSky-Camera",
     classes: `opensky-camera-${key}`,   // MMM-pages tells camera pages apart by this class
     position: "fullscreen_above",
-    config: { key, title: PAGE_INFO[key].label }
+    config: {
+      key, title: PAGE_INFO[key].label,
+      // "ring": true — the doorbell's ring brings this page up (lib/ring.js)
+      ...(c.ring === true ? {
+        ring: true,
+        ringSeconds: Number(c.ringSeconds) > 0 ? Number(c.ringSeconds) : 60,
+        ringPort: (s.doorbell && Number(s.doorbell.port)) || null
+      } : {})
+    }
   }];
 }
 

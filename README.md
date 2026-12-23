@@ -49,7 +49,7 @@ The first video: [I Built My Family's Smart Calendar on a Raspberry Pi](https://
 - **Light or dark** (or automatic at sunset), and in **English, Español, Français, Deutsch or Português (Brasil)** — translation fixes welcome.
 - **Your own web pages** as pages — a Home Assistant dashboard, a camera, a school portal — with the on-screen
   keyboard typing into them.
-- **Cameras:** a doorbell or another RTSP camera (UniFi Protect too) as a page, live only while you're looking.
+- **Cameras:** a doorbell or another RTSP camera (UniFi Protect too) as a page, live only while you're looking, and it can pop up when the doorbell rings (sound not done yet).
 - **Set up from your phone:** scan the QR code on the screen; people, calendars, lists, photos and passwords in
   phone-friendly forms. Nothing to type on the screen.
 - **Add-on — Music:** the screen becomes an AirPlay and Spotify speaker, with a Music page
