@@ -391,7 +391,28 @@ A **Food** page (phone setup → Food, or add `"food"` to `pages`): places to ea
 - Two portrait photos are shown side by side. The date a photo was taken is shown when the photo has it.
 - **Immich** (your own photo server): `"provider": "immich", "url": "http://192.168.1.20:2283"`. Put an API key in
   `secrets.json → photos.immich.apiKey`; create it in Immich under Account Settings → *API Keys*.
+- **Dropbox:** `"provider": "dropbox"` (phone setup → Photos → **Dropbox**). See [Photos from Dropbox](#photos-from-dropbox).
 - `"enabled": false`: no photo card.
+
+### Photos from Dropbox
+The slideshow can show photos from your Dropbox. It uses the same connection as [Dropbox backups](dropbox-backup.md), so
+if Dropbox is already connected there is nothing else to sign in to.
+
+1. Not connected yet? Follow [Dropbox backup](dropbox-backup.md), steps 1 and 2. Connecting also picks Dropbox as the
+   nightly backup place. If you only want photos, change **Backup → Back up every night to** (to *Off* or another
+   place) before you tap **Save**.
+2. Phone setup → **Photos** → **Dropbox** → **Save**.
+3. Put photos in **`Apps/<your app name>/Photos`** in your Dropbox. Sub-folders are included. OpenSky makes the
+   `Photos` folder the first time it looks, if it isn't there.
+
+- New and removed photos are noticed within about 10 minutes.
+- The Pi keeps screen-sized copies in `~/.cache/opensky/dropbox-photos` (up to about 1,000), so photos it already has
+  keep showing without internet. A photo you remove from Dropbox is removed from the Pi at the next look, and
+  disconnecting Dropbox removes all the copies.
+- JPEG, PNG, WebP, GIF, BMP and TIFF up to 20 MB each. Files named like screenshots are skipped.
+- **iPhone photos (HEIC)** show only if Dropbox can convert them, which hasn't been checked. If they don't appear, set
+  the Dropbox app's camera upload settings to save photos as **JPG**, and upload those photos again.
+- The date is shown only for photos named like camera uploads (`2026-07-04 15.30.12.jpg`).
 
 ## Trash, recycling and yard waste
 ```json
