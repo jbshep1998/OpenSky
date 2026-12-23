@@ -5,7 +5,7 @@
  * The camera's address stays on the Pi (secrets.json → cameras.<key>.url); this page only gets pictures.
  */
 Module.register("MMM-OpenSky-Camera", {
-  defaults: { key: "front-door", title: "Front Door", pauseMinutes: 5, ring: false, ringSeconds: 60, ringPort: null },
+  defaults: { key: "front-door", title: "Front Door", pauseMinutes: 5, ring: false, ringSeconds: 60, ringPort: null, ringSound: true, ringVolume: 0.6 },
 
   getStyles() { return ["MMM-OpenSky-Camera.css"]; },
 
@@ -59,12 +59,34 @@ Module.register("MMM-OpenSky-Camera", {
     else if (n === "OS_CAM_ERROR") { this.watching = false; this.clearView(); this.say("error", "No picture", p.message, "Try again"); }
   },
 
-  // someone rang: the sidebar wakes the screen and turns to this page
+  // someone rang: a chime, and the sidebar wakes the screen and turns to this page
   rang() {
     this.lastTouch = Date.now();
+    if (this.config.ringSound !== false) this.chime();
     this.sendNotification("OPENSKY_DOORBELL", { key: this.config.key, seconds: this.config.ringSeconds });
     // already on this page but paused, or showing an error: MMM-pages won't "resume" it
     setTimeout(() => { if (!this.hidden && !this.watching) this.watch(); }, 800);
+  },
+
+  // "ding-dong"; no sound file (nobody has to touch the screen first: Electron
+  // lets a page play by itself)
+  chime() {
+    try {
+      if (!this.audio) this.audio = new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = this.audio, volume = Math.min(1, Math.max(0.0001, Number(this.config.ringVolume) || 0.0001));
+      if (ctx.state === "suspended") ctx.resume();
+      [[659, 0], [523, 0.55]].forEach(([freq, at]) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain(), t0 = ctx.currentTime + at;
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(volume, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 1.45);
+      });
+    } catch (e) { Log.warn(`${this.name}: no chime: ${e}`); }
   },
 
   watch() {

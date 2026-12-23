@@ -8,6 +8,7 @@ const standIn = require("../fixtures/rtsp-camera.js");
 const OUT = path.join(__dirname, "..", "out");
 const PORT = 8558, CAMTOKEN = "TestersDoorToken9x";
 const RING = "TestersRingToken_0123456789abcdef", QUIET = "TestersQuietToken_0123456789abcde";
+const SILENT = "TestersSilentToken_0123456789abcd";   // a doorbell with its chime off (ringSound: false)
 // a free port for the ring listener (settings are patched synchronously, so ask a child process)
 const RING_PORT = Number(execFileSync(process.execPath, ["-e", "const s=require('net').createServer();s.listen(0,()=>{process.stdout.write(String(s.address().port));s.close()})"]));
 const starting = standIn({ port: PORT, token: CAMTOKEN, secure: true, size: "600x800" });
@@ -40,8 +41,17 @@ module.exports = async (page, h) => {
     const stopped = () => until(() => cam.watching() === 0, 3000);
     const since = (t) => (Date.now() - t) / 1000;
 
+    // every tone the screen makes, noted as it is made
+    await page.evaluate(() => {
+      const make = AudioContext.prototype.createOscillator;
+      window.testTones = [];
+      AudioContext.prototype.createOscillator = function () { const osc = make.call(this); window.testTones.push(osc); return osc; };
+    });
+    const tones = () => page.evaluate(() => window.testTones.map((o) => Math.round(o.frequency.value)));
+    const hush = () => page.evaluate(() => { window.testTones.length = 0; });
+
     const cfg = await page.evaluate(() => fetch("/config/").then((r) => r.text()));
-    ok("network-visible config: ring is on, but no ring token and no camera address", /"?ring"?:\s*true/.test(cfg) && !cfg.includes(RING) && !cfg.includes(QUIET) && !cfg.includes(CAMTOKEN) && !/rtsps?:\/\//i.test(cfg));
+    ok("network-visible config: ring is on, but no ring token and no camera address", /"?ring"?:\s*true/.test(cfg) && !cfg.includes(RING) && !cfg.includes(QUIET) && !cfg.includes(SILENT) && !cfg.includes(CAMTOKEN) && !/rtsps?:\/\//i.test(cfg));
     await go("home");
 
     ok("a wrong token, and a camera without ring on: 404", (await ring("x".repeat(33))) === 404 && (await ring(QUIET)) === 404);
@@ -167,22 +177,42 @@ module.exports = async (page, h) => {
     await until(showing);
     ok("a ring closes Settings and shows the camera", (await showing()) && !(await state()).settings, await state());
 
+    // ---- the chime ----
+    await go("home");
+    await h.sleep(3500);
+    await hush();
+    await ring();
+    await h.sleep(1000);
+    const once = await tones();
+    const audio = await page.evaluate(() => MM.getModules().withClass("opensky-camera-front-door")[0].audio?.state);
+    ok("a ring plays the chime once: two tones, ding then dong", once.join() === "659,523" && audio === "running", { tones: once, audio });
+    const again = await ring();
+    await h.sleep(1000);
+    ok("a repeat within 3 s plays none", again === 200 && (await tones()).length === 2, { status: again, tones: await tones() });
+    await go("home");
+    await h.sleep(3500);
+    await hush();
+    const silent = await ring(SILENT);
+    const came = await until(() => on("side-door"));
+    await h.sleep(1500);
+    ok("a camera with ringSound false comes up without a chime", silent === 200 && !!came && (await tones()).length === 0, { status: silent, tones: await tones(), ...(await state()) });
+
     const log = h.serverLog();
-    ok("MagicMirror's log notes the ring, and never holds a token", /doorbell ring: "front-door"/.test(log) && ![RING, QUIET, CAMTOKEN].some((s) => log.includes(s)));
+    ok("MagicMirror's log notes the ring, and never holds a token", /doorbell ring: "front-door"/.test(log) && ![RING, QUIET, SILENT, CAMTOKEN].some((s) => log.includes(s)));
     const cfg2 = await page.evaluate(() => fetch("/config/").then((r) => r.text()));
-    ok("…nor does /config/", ![RING, QUIET, CAMTOKEN].some((s) => cfg2.includes(s)));
+    ok("…nor does /config/", ![RING, QUIET, SILENT, CAMTOKEN].some((s) => cfg2.includes(s)));
   } finally { cam.close(); }
 
   const f = Object.entries(R).filter(([, v]) => !v).map(([k]) => k);
   h.log(`SUMMARY: ${f.length ? "FAILED: " + f.join("; ") : "ALL CHECKS PASSED"} (${Object.keys(R).length} checks)`);
 };
 module.exports.patchSettings = (s) => {
-  s.cameras = { "front-door": { title: "Front Door", ring: true, ringSeconds: 1 }, "back-door": { title: "Back Door" } };
+  s.cameras = { "front-door": { title: "Front Door", ring: true, ringSeconds: 1 }, "back-door": { title: "Back Door" }, "side-door": { title: "Side Door", ring: true, ringSound: false, ringSeconds: 1 } };
   s.doorbell = { port: RING_PORT };
-  s.pages = ["home", "front-door", "back-door", "timer"];
+  s.pages = ["home", "front-door", "back-door", "side-door", "timer"];
   s.photos = { ...s.photos, folder: path.join(__dirname, "..", "fixtures", "photos") };
 };
 module.exports.patchSecrets = (s) => {
   const url = `rtsps://127.0.0.1:${PORT}/${CAMTOKEN}?enableSrtp`;
-  s.cameras = { "front-door": { url, ringToken: RING }, "back-door": { url, ringToken: QUIET } };
+  s.cameras = { "front-door": { url, ringToken: RING }, "back-door": { url, ringToken: QUIET }, "side-door": { url, ringToken: SILENT } };
 };

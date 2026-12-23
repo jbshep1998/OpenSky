@@ -989,7 +989,7 @@
 
   function cameraSheet(k) {
     const c = k ? S.cameras[k] || {} : {}, saved = !!k && isSet(`cameras.${k}.url`);
-    const d = { title: k ? c.title || k : "", url: "", ring: c.ring === true, token: "" };
+    const d = { title: k ? c.title || k : "", url: "", ring: c.ring === true, sound: c.ringSound !== false, token: "" };
     // the doorbell's ring: the address to paste into the doorbell system (its token is made here, saved with the rest)
     const ringBox = el("div", { class: "cam-ring" });
     const showRing = async () => {
@@ -1001,7 +1001,8 @@
         d.token = (k && pending[`cameras.${k}.ringToken`]) || r.token || d.token || Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
         d.saved = d.token === r.token;
         ringBox.replaceChildren(field("Ring address", el("input", { type: "text", class: "input", readonly: true, value: r.base + d.token, onclick: (e) => e.target.select() }),
-          "UniFi Protect: Alarm Manager → Create Alarm → Ring → your doorbell → Webhook → Custom Webhook. Paste this address. It works once you save these settings."));
+          "UniFi Protect: Alarm Manager → Create Alarm → Ring → your doorbell → Webhook → Custom Webhook. Paste this address. It works once you save these settings."),
+          el("div", { class: "switch-line" }, el("span", {}, "Play a chime"), toggle(d.sound, (v) => { d.sound = v; }, "Play a chime")));
       } catch (e) { ringBox.replaceChildren(el("p", { class: "err" }, e.message)); }
     };
     const err = el("p", { class: "err" }), shot = el("div", { class: "cam-shot" });
@@ -1027,6 +1028,7 @@
       }
       S.cameras[key] = { ...c, title: d.title };
       if (d.ring) S.cameras[key].ring = true; else delete S.cameras[key].ring;
+      if (d.sound) delete S.cameras[key].ringSound; else S.cameras[key].ringSound = false;
       if (d.ring && d.token && !d.saved) pending[`cameras.${key}.ringToken`] = d.token;
       if (d.url) pending[`cameras.${key}.url`] = d.url;
       change(); render();

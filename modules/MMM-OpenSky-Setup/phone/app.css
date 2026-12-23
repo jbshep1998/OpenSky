@@ -88,6 +88,7 @@ select.input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 .toggle.on span { transform: translateX(20px); }
 .switch-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 12px; }
 .cam-ring .field { margin-bottom: 0; }
+.cam-ring .switch-line { margin-bottom: 0; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .35); transition: transform .12s; }
