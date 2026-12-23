@@ -4,8 +4,11 @@
 - **Cameras: the doorbell brings its camera up.** A camera with *Show this camera when the doorbell rings* on wakes the
   screen and shows the camera when someone rings, then goes back to what it was doing after 60 seconds untouched
   (including sleep). The doorbell system calls a ring address on the Pi (UniFi Protect: Alarm Manager → Webhook, or any
-  system that can call a web address); it works on the home network only. Set up from phone setup → Cameras. Sound is
-  not done yet. Guide: [docs/configure.md](docs/configure.md#when-the-doorbell-rings).
+  system that can call a web address); it works on the home network only. Set up from phone setup → Cameras. Guide:
+  [docs/configure.md](docs/configure.md#when-the-doorbell-rings).
+- **Doorbell chime:** a ring now plays a "ding-dong" through the Pi's audio output (the Pi needs a speaker). Turn it off
+  with **Play a chime** under the ring address in phone setup → Cameras, or `"ringSound": false` in `opensky.json`.
+  The live camera view still has no sound.
 - **Photos from Dropbox:** the slideshow can show the photos in the `Photos` folder of your Dropbox app folder, using
   the same connection as Dropbox backups. Choose it under phone setup → Photos → Dropbox. The Pi keeps screen-sized
   copies, so they keep showing without internet. Guide: [docs/configure.md](docs/configure.md#photos-from-dropbox).

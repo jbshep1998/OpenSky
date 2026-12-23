@@ -308,6 +308,8 @@ for (const [key, c] of Object.entries(cameras)) {
       // "ring": true — the doorbell's ring brings this page up (lib/ring.js)
       ...(c.ring === true ? {
         ring: true,
+        ringSound: c.ringSound !== false,
+        ringVolume: (s.timer && s.timer.chimeVolume) ?? 0.6,
         ringSeconds: Number(c.ringSeconds) > 0 ? Number(c.ringSeconds) : 60,
         ringPort: (s.doorbell && Number(s.doorbell.port)) || null
       } : {})

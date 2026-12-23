@@ -164,14 +164,14 @@ The menu names can differ between Protect versions.
 **The Pi needs ffmpeg:** `sudo apt install ffmpeg` (the installer offers it when a camera is set up).
 
 The camera only streams while its page is open: leaving the page, the return to Home and the screen going to sleep
-stop it, and after 5 minutes without a touch it pauses (**Keep watching** starts it again). There's no sound, no
-talking back, no recording. (A ring can bring the camera up, see below.)
+stop it, and after 5 minutes without a touch it pauses (**Keep watching** starts it again). The live view has no sound,
+no talking back, no recording. (A ring can bring the camera up and play a chime, see below.)
 
 ### When the doorbell rings
 The camera can come up on the screen by itself when someone rings.
 
 1. Phone setup → **Cameras** → tap the camera (or **Add a camera**).
-2. Turn on **Show this camera when the doorbell rings**.
+2. Turn on **Show this camera when the doorbell rings**. **Play a chime** is on too (see below; turn it off if you don't want the sound).
 3. Copy the **Ring address** that appears.
 4. Tap **Done** (or **Add**), then **Finish** (on a computer: **Save and update screen**).
 5. In UniFi Protect: **Alarm Manager** → **Create Alarm** → activity **Ring** → your doorbell → action **Webhook** →
@@ -179,6 +179,11 @@ The camera can come up on the screen by itself when someone rings.
 
 The screen wakes and shows the camera. After 60 seconds with no touch it goes back to what it was doing, including
 sleep. If someone touches the screen, the camera stays until you go Home as usual.
+
+A ring also plays a "ding-dong" chime through the Pi's audio output, so the Pi needs a speaker (the monitor's over HDMI,
+or a USB speaker). Its loudness follows `timer.chimeVolume` and the screen's Settings volume. The chime
+is only for rings: the live camera view still has no sound. To ring silently, turn off **Play a chime** under the ring
+address, or set `"ringSound": false` for the camera in `opensky.json`.
 
 - **Home network only:** the address answers only calls from the home network. Treat it like a password.
 - The doorbell system must be able to reach the Pi on port 8095 (with separate VLANs you may need a firewall rule).
@@ -190,7 +195,7 @@ Phone setup saves these for you. By hand, in `opensky.json`:
 "cameras": { "front-door": { "title": "Front Door", "ring": true, "ringSeconds": 60 } },
 "doorbell": { "port": 8095 }
 ```
-`ringSeconds` (default 60) and `doorbell.port` (default 8095) are optional. The token goes in `secrets.json`:
+`ringSeconds` (default 60), `ringSound` (default on; `false` turns the chime off) and `doorbell.port` (default 8095) are optional. The token goes in `secrets.json`:
 ```json
 "cameras": { "front-door": { "ringToken": "…" } }
 ```
