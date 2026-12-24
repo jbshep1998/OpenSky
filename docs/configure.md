@@ -235,8 +235,8 @@ and the address in `secrets.json`:
   - `occasions`: your own yearly dates. `month` runs 1–12.
   - `birthdaysFromCalendar`: calendar events with "Birthday" or "Bday" in the title count as birthdays.
 - `sports`: a pill shows your team's next game (opponent, day and time, channel). On game day it shows today's time and
-  channel, then the live score and the result, with the next game beside them. It looks up to six weeks ahead, so in the
-  off-season there's no pill.
+  channel, then the live score and the result, with the next game beside them. It looks about two months ahead (three weeks for
+  college basketball), so in the off-season there's no pill.
   - Leagues: `nfl`, `college-football`, `nba`, `wnba`, `mens-college-basketball`, `mlb`, `nhl`, `mls`, `nwsl`, `epl`.
   - `team` is the short code shown on scoreboards (`NE`, `BOS`, `LAL`…). Leave it `""` for no sports pill.
 

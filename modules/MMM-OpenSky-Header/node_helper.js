@@ -22,9 +22,7 @@ const LEAGUES = {
 
 // Without a group, ESPN's college scoreboards list only ranked teams (FBS = 80, Division I basketball = 50)
 const GROUPS = { "college-football": 80, "mens-college-basketball": 50 };
-// How far ahead to look for the next game, a week at a time (bye weeks and mid-season breaks fit; off-season: none)
-const WEEKS_AHEAD = 6;
-
+// ESPN takes one day or one month (a range of days is refused), and ignores a limit much over 500
 async function scoreboard(league, dates) {
   const group = GROUPS[league] ? `&groups=${GROUPS[league]}` : "";
   const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${LEAGUES[league]}/scoreboard?dates=${dates}&limit=500${group}`, { signal: AbortSignal.timeout(15000) });
@@ -39,14 +37,19 @@ function upcoming(ev) {
   return (type.state || "pre") === "pre" && !/POSTPONED|CANCELED|CANCELLED|SUSPENDED|FORFEIT/.test(type.name || "");
 }
 
+// Where to look for the next game, in order. A month at a time; college basketball plays more than 500 games in
+// under two weeks, so a month would be cut off and it goes a day at a time (three weeks covers its breaks).
+function searchDates(league, ymd) {
+  const y = +ymd.slice(0, 4), m = +ymd.slice(4, 6) - 1, d = +ymd.slice(6);
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, "");
+  if (league === "mens-college-basketball") return Array.from({ length: 21 }, (_, n) => fmt(Date.UTC(y, m, d + n)));
+  return [0, 1, 2].map((n) => fmt(Date.UTC(y, m + n, 1)).slice(0, 6));
+}
+
 // The team's earliest game still to be played, from the day `ymd` on (not the one already on the pill)
 async function findNextGame(league, team, ymd, skipId) {
-  const day = (n) => {
-    const d = new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6) + n));
-    return d.toISOString().slice(0, 10).replace(/-/g, "");
-  };
-  for (let week = 0; week < WEEKS_AHEAD; week++) {
-    const found = (await scoreboard(league, `${day(week * 7)}-${day(week * 7 + 6)}`))
+  for (const dates of searchDates(league, ymd)) {
+    const found = (await scoreboard(league, dates))
       .filter((e) => e.id !== skipId && playsIn(e, team) && upcoming(e))
       .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))[0];
     if (found) return found;
