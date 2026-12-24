@@ -10,6 +10,9 @@ const CH = path.join(OUT, "i18n-chores.test.json"), ML = path.join(OUT, "i18n-me
 const T = new Date(), key = `${T.getFullYear()}-${String(T.getMonth() + 1).padStart(2, "0")}-${String(T.getDate()).padStart(2, "0")}`;
 fs.writeFileSync(CH, JSON.stringify({ version: 1, chores: [{ id: "c-bed-0001", name: "Bed", who: "Kid", icon: "bed", days: [], time: "morning", stars: 2 }, { id: "c-trash-01", name: "Trash", who: "Mom", icon: "trash", days: [], weekly: true }, { id: "c-dish-001", name: "Dishes", who: "", icon: "dishes", days: [], time: "evening" }], done: {}, rewards: { Kid: { goal: 3, text: "Park" } } }));
 fs.writeFileSync(ML, JSON.stringify({ version: 1, plan: { [key]: { dinner: { name: "Tacos", mealId: "m-1" } } }, saved: [{ id: "m-1", name: "Tacos", ingredients: ["Tortillas", "Milk"] }] }));
+// lists with due dates (overdue, today, tomorrow), so their labels are checked too
+const ymd = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+fs.writeFileSync(path.join(OUT, "lists.test.json"), JSON.stringify({ version: 1, lists: { Groceries: [{ id: "g1", text: "Milk", due: ymd(-2) }, { id: "g2", text: "Apples", due: ymd(0) }, { id: "g3", text: "Bread", due: ymd(1) }], Chores: [{ id: "c1", text: "Mow", due: ymd(9) }] } }));
 const fake = http.createServer((req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ elements: [
   { type: "node", id: 1, lat: 42.361, lon: -71.058, tags: { amenity: "restaurant", name: "Tony's", cuisine: "pizza", takeaway: "yes", delivery: "yes", opening_hours: "24/7", phone: "555", "addr:street": "Main St" } },
   { type: "node", id: 2, lat: 42.37, lon: -71.05, tags: { amenity: "cafe", name: "Bean", opening_hours: `${["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].filter((_, i) => i !== T.getDay()).join(",")} 06:00-07:00` } },

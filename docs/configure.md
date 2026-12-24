@@ -414,6 +414,15 @@ In `opensky.json`: `{ "name": "Shared", "type": "caldav", "color": "green" }`. T
   (the built-in Shopping List, Local To-do, Google Tasks or others connected to HA). Put your HA address and a
   long-lived access token (HA → your profile → Security) in `secrets.json → homeassistant.url / .token`.
 - Home shows the first three lists; the **Lists** page shows them all (`columns` fit across, more scroll sideways). Tap **Add item** to add, tap the circle to check off (with Undo), or tap an item to edit or delete it.
+- **Due dates** (optional): in the Add or edit popup, tap **Due date** to pick a day; **No date** takes it off again.
+  The item then shows **Today**, **Tomorrow** or the date under it, in red once the day has passed. Items stay in
+  the list's own order. The screen sets days, not times.
+  - Lists on the Pi and Todoist lists always have the field. In Todoist, a task that has a time or repeats is meant to
+    keep it when you change the day.
+  - Home Assistant lists show the field only if the list supports due dates (the built-in Shopping List doesn't).
+- **To see dated items on your phone as Google Tasks:** add Home Assistant's **Google Tasks** integration, point the
+  list at its `todo.…` entity (`"provider": "homeassistant"`, as above), and dates set on the screen appear in the
+  Google Tasks app, and the other way round.
 
 ## Chores
 A **Chores** page (turn it on in phone setup → Chores, or add `"chores"` to `pages`): a column for each person (see

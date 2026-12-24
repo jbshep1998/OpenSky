@@ -82,6 +82,8 @@ body.os-dark .lc-list { --list-tint: color-mix(in srgb, var(--list-accent) 14%, 
 body.os-dark .lc-list.alt { --list-tint: color-mix(in srgb, var(--os-accent) 14%, #19202a); --list-dark: color-mix(in srgb, var(--os-accent) 70%, white); }
 body.os-dark .lc-item-text { color: var(--dk-text) !important; }
 body.os-dark .lc-item { border-color: var(--dk-line) !important; }
+body.os-dark .lc-due { color: color-mix(in srgb, var(--list-accent) 60%, white); }   /* (a list's own color sets --list-dark inline) */
+body.os-dark .lc-due.is-over { color: #ff9a85; }
 body.os-dark :is(.lc-empty, .lc-all-done) { color: var(--dk-muted) !important; }
 body.os-dark .lc-add-item { color: var(--list-dark) !important; }
 
