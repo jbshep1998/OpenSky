@@ -96,7 +96,7 @@ These are the buttons on the left, in this order. The first one is where the scr
 
 | Page | What it is |
 |---|---|
-| `home` | the week ahead, your lists and a photo |
+| `home` | the week ahead, and two cards on the right (your lists and photos, or others — below) |
 | `calendar` | month view (two weeks / one week from its toolbar), tap a day or event to see or edit it |
 | `lists` | every list side by side, each one scrolls (Home shows the first three) |
 | `chores` | chores for each person with stars and rewards — see *Chores* below |
@@ -107,6 +107,24 @@ These are the buttons on the left, in this order. The first one is where the scr
 | `music` | **add-on**: what's playing on the screen's speakers, with play / pause / skip and the volume — see [Music add-on](music.md) |
 
 You can also add your own **web pages** as pages (next section).
+
+**Home's right side** has two cards, a top and a bottom one. By default it's your **Lists** over your **Photos**; pick
+others on the screen (Settings → Look & extras → *Home, right side*) or on the phone (Extras):
+```json
+"home": { "cards": ["forecast", "upnext"] }
+```
+| Card | What it shows |
+|---|---|
+| `lists` | the first three lists, with *Add item* and a tap to tick off (the default top card) |
+| `photos` | the photo slideshow (the default bottom card) |
+| `chores` | today's chores for each person — tap one to tick it off (a chore for anyone asks who did it). Needs the Chores page |
+| `forecast` | the weather now (feels like, wind), the next hours and the coming days, with the chance of rain |
+| `upnext` | the next event with a countdown ("In 25 min"), and the ones after it |
+| `meals` | the week's meals, today marked. Needs the Meals page |
+| `off` | nothing: the other card takes the whole side |
+
+A card with nothing to show — no lists, no chores today, no meals planned this week — shows your photos instead
+(or, without photos, leaves the whole side to the other card).
 
 **Word game:** a new puzzle every day at midnight — by default the same word as the New York Times' daily Wordle
 (fetched by the Pi). If NYT can't be reached, OpenSky's own word for the day is used (the page says so) and NYT is
@@ -358,8 +376,14 @@ OpenSky can show any number of calendars, each with its own color. Some can also
 | **iCloud, Fastmail, Nextcloud (CalDAV)** | `"type": "caldav"` and the account in `secrets.json` (below) | ✅ |
 
 - `holidays`: your country's public holidays as a calendar (and in the countdown pill): a two-letter country code —
-  `"US"` (Google's US list, with Mother's Day, Halloween…), `"GB"`, `"CA"`, `"DE"`, `"AU"`… (from Nager.Date, about 200 countries).
-  `"holidaysRegion": "GB-SCT"` (or `"CA-ON"`, `"DE-BY"`…) adds that region's own days. `"none"` turns it off.
+  `"US"` (Google's US list, with Mother's Day, Halloween…), `"GB"`, `"CA"`, `"DE"`, `"AU"`, `"NZ"`… (from Nager.Date, about 200 countries).
+  `"holidaysRegion": "GB-SCT"` (or `"CA-ON"`, `"DE-BY"`, `"NZ-AUK"`…) adds that region's own days. `"none"` turns it off.
+  Or **a holiday calendar's link** (`"https://…"` or `"webcal://…"`, an .ics), for a list Nager.Date doesn't have.
+  On the screen: Settings → Public holidays (every country, by name); on the phone: Calendars → Public holidays (also the link).
+- `holidayStyle`: `"event"` (the default: each holiday is an all-day event) or `"day"` (**shaded days**: the day is
+  tinted, with the holiday's name, on the month view, Home and the agenda — instead of an event). On the screen:
+  Settings → Holidays show as (works at once); on the phone: Calendars → Holidays show as.
+- Holidays also move trash and recycling days (see [Trash, recycling and yard waste](#trash-recycling-and-yard-waste)).
 - **Colors:** `pink`, `green`, `blue`, `orange`, `yellow`, `emerald`, `purple`, `red`, `teal`, `indigo`, `tan`, `gray` —
   or any color as a code, `"#8cbfc4"` (or `"#8cf"`; upper or lower case): events get a solid bar in that color on a pale
   background of it. Anything else is ignored (the event gets an automatic color). Each event's color is picked in this order:
@@ -515,6 +539,10 @@ if Dropbox is already connected there is nothing else to sign in to.
 Small icons appear on pickup days in the week view: a trash can, recycling (a bottle on glass weeks, a box on
 cardboard / tins / plastic weeks) and a leaf for yard waste. They move a day later after a holiday. Settings on the
 screen and phone setup → Extras set all of this; only `trashDay` is needed.
+- **Holidays:** a weekday holiday moves that day's pickup, and the ones after it that week, a day later. Which holidays
+  count: in the US, the federal ones; elsewhere (or with a holiday calendar link), the days on your Holidays calendar
+  (`calendar.holidays`). Where pickups don't change on holidays, turn off *Holidays move pickups a day later*
+  (Settings or phone setup → Extras), or `"holidayRule": "none"` in `pickup`.
 - `trashDay`: `"monday"` … `"friday"`. Leave it `""` for no trash icon.
 - `recycling` (leave it out = every week with the trash, one icon):
   - `day`: its own weekday, if it isn't picked up with the trash.
@@ -557,7 +585,7 @@ if you use a real keyboard. Dates and times use pickers instead.
 | Sleep at night | The screen goes dark at "Off at" and comes back at "On at". A touch wakes it; it sleeps again after 3 quiet minutes. A running timer keeps it on. |
 | Volume / Test | The Pi's speaker volume; Test plays the timer chime. |
 | Pages | Turn pages on/off and change their order (also on the phone). |
-| Look & extras | Accent color, word game (NYT's word or OpenSky's), photo slideshow on/off, past events (faded, greyed out or hidden), trash, recycling and yard-waste days. |
+| Look & extras | Home's right side (the top and bottom card — works at once), accent color, word game (NYT's word or OpenSky's), photo slideshow on/off, past events (faded, greyed out or hidden), public holidays (country) and how they show (events or shaded days), trash, recycling and yard-waste days, and whether holidays move pickups. |
 | Backups | Every night to a USB stick, a network folder, the Pi itself or Dropbox ([setup](dropbox-backup.md)) — the list shows what the Pi can reach right now; keep 7–90; passwords included only if you switch it on; **Back up now**. |
 | System | Internet, the Pi's address, the OpenSky version (and **Update** when there is one), Reload, Restart OpenSky, Restart Pi, Shut down. The last three ask you to tap twice. |
 

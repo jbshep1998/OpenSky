@@ -76,6 +76,14 @@ function pickupSchedule(p) {
     if (y.day) own.yardWaste = y; else delete own.yardWaste;   // "no yard waste"
   }
   const out = { ...presetData, ...own, trashDay };
+  // which holidays move pickups a day (unless the preset / opensky.json lists them): the US federal ones for the US;
+  // for another country or a holiday calendar link, the days on the Holidays calendar
+  if (!Array.isArray(out.holidays)) {
+    const c = s.calendar || {}, link = /^(https?|webcal):\/\//i.test(String(c.holidays || "").trim());
+    const country = link ? null : c.holidays && c.holidays !== "none" ? String(c.holidays).toUpperCase() : null;
+    if (link || (country && country !== "US")) out.holidays = "calendar";
+    else if (c.holidays === "none" && s.locale && s.locale.country && String(s.locale.country).toUpperCase() !== "US") out.holidays = [];
+  }
   const recycles = !out.recycling || out.recycling.every !== 0;
   // nothing to show: no trash day and no recycling / yard waste of its own
   if (!trashDay && !(recycles && out.recycling && out.recycling.day) && !(out.yardWaste && out.yardWaste.day && out.yardWaste.day !== "same" && out.yardWaste.day !== "after")) return null;
@@ -115,12 +123,26 @@ const eventColors = Object.keys(syncedColors).length ? { ...(cal.colors || {}), 
 // CalDAV calendars are read through OpenSky's calendar service on this Pi (the account stays in secrets.json)
 const servicePort = (cal.service && cal.service.port) || 5747;
 calendarSources.filter((c) => c.type === "caldav").forEach((c) => { c.url = `http://127.0.0.1:${servicePort}/${encodeURIComponent(c.name)}/calendar.ics`; });
+// Public holidays (calendar.holidays): "US" (Google's US list), another country's code (Nager.Date), a holiday calendar's
+// link ("https://…" or "webcal://…"), or "none". calendar.holidayStyle "day": the days are shaded with the holiday's
+// name instead of showing it as an event.
+const holidayLink = /^(https?|webcal):\/\//i.test(String(cal.holidays || "").trim()) ? String(cal.holidays).trim().replace(/^webcal:/i, "https:") : null;
+const holidayKind = holidayLink ? "link" : cal.holidays === "none" ? "none" : !cal.holidays || cal.holidays === "US" ? "US" : /^[A-Za-z]{2}$/.test(cal.holidays) ? "country" : "none";
+const holidayStyle = cal.holidayStyle === "day" ? "day" : "event";
 if (cal.holidays === "US") calendarSources.push({ name: "Holidays", url: "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", color: "tan", fetchMinutes: 720 });
-else if (/^[A-Za-z]{2}$/.test(cal.holidays || "")) calendarSources.push({ name: "Holidays", type: "holidays", url: null, country: cal.holidays.toUpperCase(), region: cal.holidaysRegion || null, color: "tan", fetchMinutes: 720 });
+else if (holidayKind === "country") calendarSources.push({ name: "Holidays", type: "holidays", url: null, country: cal.holidays.toUpperCase(), region: cal.holidaysRegion || null, color: "tan", fetchMinutes: 720 });
+else if (holidayKind === "link") calendarSources.push({ name: "Holidays", type: "link", url: holidayLink, color: "tan", fetchMinutes: 720 });
 
 // Calendars that can be changed from the screen: the on-device calendar(s) and CalDAV accounts
 // Lists (groceries, to-dos…): on-device by default; Todoist with a token in secrets.json
 const listSettings = s.lists || {};
+// Home's right side: two cards, top and bottom (opensky.json → home.cards). A card with nothing to show gives its place
+// to the photos; "off" gives it to the other card.
+const HOME_CARDS = ["lists", "photos", "chores", "forecast", "upnext", "meals", "off"];
+function homeCards(c) {
+  const a = Array.isArray(c) ? c.map((x) => String(x).toLowerCase()) : [];
+  return [HOME_CARDS.includes(a[0]) ? a[0] : "lists", HOME_CARDS.includes(a[1]) ? a[1] : "photos"];
+}
 const familyLists = (Array.isArray(listSettings.lists) ? listSettings.lists : []).filter((l) => l && l.name)
   .map((l) => ({ name: String(l.name), color: l.color || null, profiles: linkedProfiles(l.profiles), provider: ["todoist", "homeassistant"].includes(l.provider) ? l.provider : "local",
     ...(l.project ? { project: String(l.project) } : {}), ...(l.projectId ? { projectId: String(l.projectId) } : {}),
@@ -165,6 +187,20 @@ const PAGES = {
         // calendar.pastEvents "hide" (#31): finished events leave the month view (the Sidebar sets body.os-past-hide,
         // so a change in Settings works at once)
         eventFilter: (ev) => !(ev.isPassed && typeof document !== "undefined" && document.body.classList.contains("os-past-hide")),
+        // calendar.holidayStyle "day": a holiday's day is shaded, with its name (window.OpenSkyHolidays, from MMM-OpenSky-Calendars)
+        manipulateDateCell: (cell) => {
+          const H = typeof window !== "undefined" && window.OpenSkyHolidays;
+          const old = cell.querySelector(".os-hol-name"); if (old) old.remove();
+          cell.classList.remove("os-holiday");
+          if (!H || H.style !== "day") return;
+          const d = new Date(Number(cell.dataset.date)), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          const names = H.days && H.days[k];
+          if (!names || !names.length) return;
+          cell.classList.add("os-holiday");
+          const n = document.createElement("div");
+          n.className = "os-hol-name"; n.textContent = names.join(" · "); n.title = names.join(" · ");
+          const head = cell.querySelector(".cellHeader"); if (head) head.insertBefore(n, head.querySelector(".cellDate")); else cell.prepend(n);
+        },
         // CX3 puts an event's title, place and notes into the page as HTML. Anyone who can name an event (a Google
         // invitation, a shared calendar link) must not be able to run code on the screen, so they go in as plain
         // text (MMM-OpenSky-Calendar decodes them again). A copy: CX3 hands the same event objects in on every redraw.
@@ -206,7 +242,14 @@ const PAGES = {
       pickup: pickupSchedule(s.pickup),
       meals: pages.includes("meals") && !(s.meals && s.meals.onHome === false),   // each day's dinner on its tile
       chores: pages.includes("chores") && !(s.chores && s.chores.onHome === false),   // today's chores left, on today's tile
-      weatherLow: !!(s.weather && s.weather.showLow)   // day tiles: "45° 32°" instead of "45°"
+      weatherLow: !!(s.weather && s.weather.showLow),   // day tiles: "45° 32°" instead of "45°"
+      // the right side: a top and a bottom card (home.cards), and what the Chores / Meals cards need
+      cards: homeCards(s.home && s.home.cards),
+      choresOn: pages.includes("chores"),
+      choresPage: pages.indexOf("chores") >= 0 ? pages.indexOf("chores") : null,
+      mealsOn: pages.includes("meals"),
+      mealsPage: pages.indexOf("meals") >= 0 ? pages.indexOf("meals") : null,
+      calendarPage: pages.indexOf("calendar") >= 0 ? pages.indexOf("calendar") : null
     }
   }],
   lists: () => [{
@@ -338,7 +381,7 @@ const fixed = [
   ...(s.keyboard && s.keyboard.enabled === false ? [] : [{ module: "MMM-OpenSky-Keyboard", config: { layout: (s.keyboard && s.keyboard.layout) || "en" } }]),
   ...(familyLists.length ? [{ module: "MMM-OpenSky-Lists", config: { lists: familyLists, refreshMinutes: listSettings.refreshMinutes || 2 } }] : []),
   ...(calendarSources.length ? [{ module: "MMM-OpenSky-EventEditor", config: { editable: editableCalendars, servicePort, firstDayOfWeek: locale.firstDayOfWeek === 1 ? 1 : 0 } }] : []),
-  ...(calendarSources.length ? [{ module: "MMM-OpenSky-Calendars", config: { sources: calendarSources } }] : []),
+  ...(calendarSources.length ? [{ module: "MMM-OpenSky-Calendars", config: { sources: calendarSources, holidayStyle } }] : []),
   {
     module: "MMM-OpenSky-Header",
     position: "top_bar",
@@ -354,7 +397,7 @@ const fixed = [
       },
       countdown: {
         // US: built-in list (with Mother's Day, Halloween…); other countries: from the Holidays calendar
-        holidays: header.holidays === "none" ? "none" : (!cal.holidays || cal.holidays === "US") ? "US" : (cal.holidays === "none" ? "none" : "calendar"),
+        holidays: header.holidays === "none" || holidayKind === "none" ? "none" : holidayKind === "US" ? "US" : "calendar",
         custom: Array.isArray(header.occasions) ? header.occasions : [],
         birthdays: header.birthdaysFromCalendar !== false
       },

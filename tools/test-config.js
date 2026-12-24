@@ -104,6 +104,28 @@ ok("16 odd settings (a null file, a number for the family name / a page name, on
   mod(odd[1], "MMM-OpenSky-Embed").config.title === "7", typeof odd === "string" ? odd : undefined);
 
 // accent color: a palette name or any color code; the config, the Pi (lib/accent.js) and the screen + phone
+// Public holidays (#33): a country, a pasted link, off; shaded days; pickups follow the chosen holidays (or not)
+ok("13g holidays: a pasted link (webcal → https) is the Holidays calendar, the countdown follows it; holidayStyle reaches the calendars",
+  (() => { const m = build({ pages: ["calendar"], calendar: { holidays: "webcal://example.org/nz.ics", holidayStyle: "day" } }); const h = mod(m, "MMM-OpenSky-Calendars").config; const src = h.sources.find((x) => x.name === "Holidays");
+    return src && src.type === "link" && src.url === "https://example.org/nz.ics" && h.holidayStyle === "day" && mod(m, "MMM-OpenSky-Header").config.countdown.holidays === "calendar"; })());
+ok("13h holidays off: no Holidays calendar, no countdown holidays; style defaults to events",
+  (() => { const m = build({ pages: ["calendar"], calendar: { holidays: "none", sources: [{ name: "F", type: "local" }] } }); const h = mod(m, "MMM-OpenSky-Calendars").config;
+    return !h.sources.some((x) => x.name === "Holidays") && h.holidayStyle === "event" && mod(m, "MMM-OpenSky-Header").config.countdown.holidays === "none"; })());
+const pk = (st) => mod(build({ pages: ["home"], ...st }), "MMM-OpenSky-Home").config.pickup;
+ok("13i pickups: US → US federal holidays; NZ or a link → the Holidays calendar's days; an own (or preset) list wins; holidayRule none kept",
+  pk({ pickup: { trashDay: "monday" } }).holidays === undefined && pk({ calendar: { holidays: "US" }, pickup: { trashDay: "monday" } }).holidays === undefined &&
+  pk({ calendar: { holidays: "NZ" }, pickup: { trashDay: "monday" } }).holidays === "calendar" && pk({ calendar: { holidays: "https://x.org/h.ics" }, pickup: { trashDay: "monday" } }).holidays === "calendar" &&
+  JSON.stringify(pk({ calendar: { holidays: "NZ" }, pickup: { trashDay: "monday", holidays: ["christmas"] } }).holidays) === "[\"christmas\"]" &&
+  pk({ calendar: { holidays: "NZ" }, pickup: { trashDay: "monday", holidayRule: "none" } }).holidayRule === "none" &&
+  JSON.stringify(pk({ calendar: { holidays: "none" }, locale: { country: "NZ" }, pickup: { trashDay: "monday" } }).holidays) === "[]");
+// Home's right side (2.5): home.cards → [top, bottom]; anything unknown → the default (lists, photos)
+{
+  const hc = (st) => build({ pages: ["home", "chores", "meals"], ...st }).modules.find((m) => m.module === "MMM-OpenSky-Home").config;
+  const a = hc({}), b = hc({ home: { cards: ["Forecast", "upnext"] } }), c = hc({ home: { cards: ["weather", "off"] } }), d = hc({ home: { cards: "chores" } });
+  ok("15 home cards: default lists/photos; any case; unknown → default per slot; off kept; Chores/Meals pages known",
+    JSON.stringify(a.cards) === '["lists","photos"]' && JSON.stringify(b.cards) === '["forecast","upnext"]' && JSON.stringify(c.cards) === '["lists","off"]' &&
+    JSON.stringify(d.cards) === '["lists","photos"]' && a.choresOn && a.mealsOn && a.choresPage === 1 && a.mealsPage === 2 && a.calendarPage === null, { a: a.cards, b: b.cards, c: c.cards });
+}
 // (OpenSkyAccent in opensky-client.js) follow the same rule
 const accentIn = (v) => mod(build({ look: { accent: v } }), "MMM-OpenSky-Sidebar").config.accent;
 const cases = [["teal", "teal"], [" Teal ", "teal"], ["#3B82F6", "#3b82f6"], ["#abc", "#aabbcc"], ["3b82f6", null], ["#12345", null],

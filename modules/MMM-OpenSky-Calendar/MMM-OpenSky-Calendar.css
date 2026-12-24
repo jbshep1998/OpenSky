@@ -390,3 +390,17 @@ body.os-past-grey .os-ag-ev.passed { filter: grayscale(1); opacity: 0.5; }
 .os-ag-meta { font-size: 15px; font-weight: 600; color: #4b5563; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .os-ag-meta:empty { display: none; }
 .os-ag-empty { padding: 80px 0; text-align: center; font-size: 22px; font-weight: 600; color: #9ca3af; }
+
+/* Holidays shown as shaded days (calendar.holidayStyle "day"): a warm tint and the holiday's name next to the date */
+body.os-holiday-days .CX3 .cell.os-holiday:not(.today) { background-color: #fbf3e4 !important; }
+.CX3 .cell .cellHeader:has(.os-hol-name) { display: flex; align-items: center; gap: 6px; }
+.CX3 .os-hol-name {
+  flex: 1 1 auto; min-width: 0; order: -1;
+  font-size: 15px; font-weight: 700; line-height: 20px; color: #9a6b22;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; padding-left: 6px;
+}
+.os-ag-hol {
+  margin-left: auto; padding: 2px 12px; border-radius: 14px;
+  background: #fbf3e4; color: #9a6b22; font-size: 16px; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 50%;
+}

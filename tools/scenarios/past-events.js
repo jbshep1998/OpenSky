@@ -50,7 +50,7 @@ module.exports = async (page, h) => {
 
   for (let i = 0; i < 30 && !(await page.evaluate(() => document.querySelectorAll(".hd-week .hd-event").length)); i++) await h.sleep(500);
   let L = await look();
-  ok("Home, set to Greyed out in opensky.json: this morning's finished event is grey", L.body === "os-past-grey" && L.home.includes("Early swim*grey") && !L.home.some((x) => x !== "Early swim*grey" && x.includes("*")), L);
+  ok("Home, set to Greyed out in opensky.json: this morning's finished event is grey (and every other finished one)", L.body === "os-past-grey" && L.home.includes("Early swim*grey") && L.home.every((x) => !x.includes("*") || x.endsWith("*grey")), L);
   await h.tap(".os-page-calendar"); await h.sleep(2500);
   L = await look();
   ok("month view, Greyed out: the days already gone are grey, today and later aren't; yesterday's event has no color",

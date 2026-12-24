@@ -71,4 +71,11 @@ ok("6i yard waste on its own day every other week", on("2027-05-05", yard2).yard
 ok("6j a season that wraps the new year (November–February)", on("2027-01-05", { trashDay: 1, yardWaste: { day: "after", months: [11, 2] } }).yard && !on("2027-03-02", { trashDay: 1, yardWaste: { day: "after", months: [11, 2] } }).yard);
 ok("6k no trash day, recycling on Thursdays only", !on("2027-01-04", { recycling: { day: 4 } }).trash && on("2027-01-07", { recycling: { day: 4 } }).recycling);
 ok("6l a broken date in settings doesn't break the screen (falls back to every week, no turns)", on("2027-01-04", { trashDay: 1, recycling: { every: 2, alternate: true, firstDate: "soon" } }).recycling === true && !on("2027-01-04", { trashDay: 1, recycling: { every: 2, alternate: true, firstDate: "soon" } }).recyclingKind);
+// another country's holidays, from the Holidays calendar (#33): NZ's Waitangi Day (Mon 2027-02-08) moves Monday's trash
+const NZ = { trashDay: 1, holidays: "calendar", holidayDays: { "2027-02-08": "Waitangi Day" } };
+ok("7a holidays from the calendar: Waitangi Day Monday → trash on Tuesday, marked moved; Columbus Day doesn't count",
+  !on("2027-02-08", NZ).trash && on("2027-02-09", NZ).trash && on("2027-02-09", NZ).moved === "Waitangi Day" && on("2026-10-12", { ...NZ, holidayDays: {} }).trash);
+ok("7b …before the holiday list has arrived: nothing moves", on("2027-02-08", { trashDay: 1, holidays: "calendar" }).trash);
+ok("7c …holidayRule none: nothing moves", on("2027-02-08", { ...NZ, holidayRule: "none" }).trash);
+ok("7d an empty list (holidays off outside the US): nothing moves", on("2026-10-12", { trashDay: 1, holidays: [] }).trash);
 console.log(`SUMMARY pass=${pass} fail=${fail}`);

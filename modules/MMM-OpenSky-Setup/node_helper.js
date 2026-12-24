@@ -51,6 +51,7 @@ const meals = require(path.join(global.root_path || process.cwd(), "modules", "o
 const camera = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "camera.js"));
 const ring = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "ring.js"));
 const access = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "setup-access.js"));
+const holidays = require(path.join(global.root_path || process.cwd(), "modules", "opensky-lib", "holidays.js"));
 
 const DRY = process.env.OPENSKY_DRY_RUN === "1";
 const MM_CONFIG = path.join(global.root_path || process.cwd(), "config");
@@ -383,7 +384,7 @@ module.exports = NodeHelper.create({
       let presets = [];
       try { presets = fs.readdirSync(path.join(__dirname, "..", "..", "lib", "pickup-presets")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)); } catch (e) { /* none */ }
       return this.send(res, 200, {
-        settings: settings || readJson(EXAMPLE, {}), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), presets,
+        settings: settings || readJson(EXAMPLE, {}), secretsSet: secretPaths(readJson(SECRETS, {})), shown: shownSecrets(readJson(SECRETS, {})), presets, countries: holidays.COUNTRIES,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, service: !!process.env.INVOCATION_ID || DRY,
         addons: { music: musicInstalled() }, chores: chores.list(), meals: { saved: meals.read().saved },
         rev: revision(), access: { password: !!passwordAccess(), signedIn: byPassword && !byCode, address: `http://${this.addresses().host}:${this.port}` }

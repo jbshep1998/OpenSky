@@ -261,6 +261,7 @@ Module.register("MMM-OpenSky-Settings", {
       </section>
       <section class="ost-section">
         <h3>Look &amp; extras</h3>
+        ${this.homeCardRows(P)}
         <div class="ost-row"><span class="ost-label">Accent color</span><span class="ost-chips">${[...accents, ...(custom ? [custom] : [])].map((c) => `<button class="ost-chip${c === P.prefs.accent ? " on" : ""}" data-accent="${c}" aria-label="${c}"></button>`).join("")}</span></div>
         <div class="ost-row"><span class="ost-label">Or a color code</span><span class="ost-swatch"></span><input class="ost-input ost-hex" maxlength="7" data-okb-caps="off" autocomplete="off" spellcheck="false" placeholder="#3b82f6" value="${esc(this.hexDraft)}"><button class="ost-btn ost-hex-use">Use</button></div>
         <div class="ost-note ost-hex-note">Any color as a code, e.g. your team's color (the # is optional).</div>
@@ -268,11 +269,15 @@ Module.register("MMM-OpenSky-Settings", {
         <p class="ost-note">Automatic: dark from sunset to sunrise.</p>
         <div class="ost-row"><span class="ost-label">Past events</span><span class="ost-seg" data-seg="pastEvents">${[["fade", "Faded"], ["grey", "Greyed out"], ["hide", "Hidden"]].map(([v, l]) => `<button data-v="${v}" class="${P.prefs.pastEvents === v ? "on" : ""}">${l}</button>`).join("")}</span></div>
         <p class="ost-note">Events that are over, on the calendar and Home. Greyed out also greys the days already gone.</p>
+        <div class="ost-row"><span class="ost-label">Public holidays</span><select class="ost-select ost-wide" data-pref="holidays">${this.holidayOptions(P)}</select></div>
+        ${P.prefs.holidays !== "none" ? `<div class="ost-row"><span class="ost-label">Holidays show as</span><span class="ost-seg" data-seg="holidayStyle">${[["event", "Events"], ["day", "Shaded days"]].map(([v, l]) => `<button data-v="${v}" class="${P.prefs.holidayStyle === v ? "on" : ""}">${l}</button>`).join("")}</span></div>
+        <p class="ost-note">Shaded days: the day is tinted, with the holiday's name, instead of an event. A holiday calendar of your own (a link): Set up from your phone → Calendars.</p>` : ""}
         <div class="ost-row"><span class="ost-label">Word game</span><span class="ost-seg" data-seg="wordgame"><button data-v="nyt" class="${P.prefs.wordgame === "nyt" ? "on" : ""}">NYT's daily word</button><button data-v="opensky" class="${P.prefs.wordgame === "opensky" ? "on" : ""}">OpenSky's words</button></span></div>
         <div class="ost-row">${this.toggle("photos", P.prefs.photos)}<span class="ost-label">Photo slideshow on Home</span></div>
         ${P.prefs.photos ? `<div class="ost-row"><span class="ost-label">Photo frame after</span><select class="ost-select" data-pref="frameMinutes">${[[0, "Never"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"]].concat([[0, 5, 10, 15, 30, 60].includes(P.prefs.frameMinutes) ? [] : [[P.prefs.frameMinutes, `${P.prefs.frameMinutes} minutes`]]]).map(([v, l]) => `<option value="${v}" ${v === P.prefs.frameMinutes ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <p class="ost-note">Without a touch, the screen shows your photos full screen, with the time and what's next.</p>` : ""}
         <div class="ost-row"><span class="ost-label">Trash day</span><select class="ost-select" data-pref="trashDay">${[["", "No pickup icons"], ["monday", "Monday"], ["tuesday", "Tuesday"], ["wednesday", "Wednesday"], ["thursday", "Thursday"], ["friday", "Friday"]].map(([v, l]) => `<option value="${v}" ${v === P.prefs.trashDay ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+        ${P.prefs.trashDay && !P.prefs.cityPreset ? `<div class="ost-row">${this.toggle("holidayShift", P.prefs.holidayShift)}<span class="ost-label">Holidays move pickups a day later</span></div>` : ""}
         ${P.prefs.cityPreset ? "" : `<div class="ost-row"><span class="ost-label">Recycling</span><select class="ost-select" data-pref="recyclingDay">${[["same", "With the trash"], ["none", "No recycling icon"], ["monday", "Monday"], ["tuesday", "Tuesday"], ["wednesday", "Wednesday"], ["thursday", "Thursday"], ["friday", "Friday"]].map(([v, l]) => `<option value="${v}" ${v === P.prefs.recyclingDay ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="ost-row"><span class="ost-label">Yard waste</span><select class="ost-select" data-pref="yardDay">${[["", "No yard waste"], ["same", "With the trash"], ["after", "Day after trash"], ["monday", "Monday"], ["tuesday", "Tuesday"], ["wednesday", "Wednesday"], ["thursday", "Thursday"], ["friday", "Friday"]].map(([v, l]) => `<option value="${v}" ${v === P.prefs.yardDay ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <p class="ost-note">Every other week, glass and cardboard weeks, yard-waste months: Set up from your phone → Extras.</p>`}
@@ -332,6 +337,17 @@ Module.register("MMM-OpenSky-Settings", {
     box.querySelectorAll('[data-seg="pastEvents"] button').forEach((b) => { b.onclick = () => { this.savePrefs({ pastEvents: b.dataset.v }); this.sendNotification("OPENSKY_PAST_SET", { mode: b.dataset.v }); }; });
     box.querySelectorAll('[data-seg="theme"] button').forEach((b) => { b.onclick = () => { this.savePrefs({ theme: b.dataset.v }); this.sendNotification("OPENSKY_LOOK", { theme: b.dataset.v }); }; });
     box.querySelector('.ost-toggle[data-id="photos"]').onclick = () => this.savePrefs({ photos: !P.prefs.photos });
+    box.querySelector('[data-pref="holidays"]').onchange = (e) => { if (e.target.value !== "link") this.savePrefs({ holidays: e.target.value }); };
+    box.querySelectorAll('[data-pref="homeTop"], [data-pref="homeBottom"]').forEach((el) => {
+      el.onchange = () => {
+        const cards = [box.querySelector('[data-pref="homeTop"]').value, box.querySelector('[data-pref="homeBottom"]').value];
+        this.savePrefs({ homeCards: cards });
+        this.sendNotification("OPENSKY_HOME_CARDS_SET", { cards });
+      };
+    });
+    box.querySelectorAll('[data-seg="holidayStyle"] button').forEach((b) => { b.onclick = () => { this.savePrefs({ holidayStyle: b.dataset.v }); this.sendNotification("OPENSKY_HOLIDAY_STYLE_SET", { style: b.dataset.v }); }; });
+    const hs = box.querySelector('.ost-toggle[data-id="holidayShift"]');
+    if (hs) hs.onclick = () => this.savePrefs({ holidayShift: !P.prefs.holidayShift });
     box.querySelector('[data-pref="trashDay"]').onchange = (e) => this.savePrefs({ trashDay: e.target.value });
     box.querySelectorAll('[data-pref="recyclingDay"], [data-pref="yardDay"]').forEach((el) => { el.onchange = (e) => this.savePrefs({ [el.dataset.pref]: e.target.value }); });
     const fm = box.querySelector('[data-pref="frameMinutes"]');
@@ -439,6 +455,28 @@ Module.register("MMM-OpenSky-Settings", {
   slider(id, value, min, max) {
     return `<input type="range" class="ost-slider" data-id="${id}" min="${min}" max="${max}" step="5" value="${value}"><span class="ost-value" data-for="${id}">${value}%</span>`;
   },
+  // Public holidays: Off, every country (named in the screen's language, A→Z), and the phone's calendar link if there is one
+  // Home's right side: the top and the bottom card (Chores and Meals once their pages are on)
+  homeCardRows(P) {
+    const cur = P.prefs.homeCards || ["lists", "photos"];
+    const all = [["lists", "Lists"], ["photos", "Photos"], ["chores", "Chores"], ["forecast", "Forecast"], ["upnext", "Up next"], ["meals", "Meals"], ["off", "Off"]]
+      .filter(([v]) => (v !== "chores" || P.pages.includes("chores") || cur.includes("chores")) && (v !== "meals" || P.pages.includes("meals") || cur.includes("meals")));
+    const sel = (pref, v) => `<select class="ost-select" data-pref="${pref}">${all.map(([k, l]) => `<option value="${k}" ${k === v ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    return `<div class="ost-row"><span class="ost-label">Home, right side</span><span class="ost-label ost-gap">Top</span>${sel("homeTop", cur[0])}<span class="ost-label ost-gap">Bottom</span>${sel("homeBottom", cur[1])}</div>
+        <p class="ost-note">A card with nothing to show (no lists, no chores today…) shows your photos instead.</p>`;
+  },
+
+  holidayOptions(P) {
+    const lang = (typeof config !== "undefined" && config.language) || "en";
+    let dn = null; try { dn = new Intl.DisplayNames([lang, "en"], { type: "region" }); } catch (e) { /* codes only */ }
+    const name = (c) => { try { return (dn && dn.of(c)) || c; } catch (e) { return c; } };
+    const list = (P.countries || []).map((c) => [c, name(c)]).sort((a, b) => a[1].localeCompare(b[1], lang));
+    const cur = P.prefs.holidays;
+    const opts = [["none", "Off"], ...(cur === "link" ? [["link", "My own holiday calendar (a link)"]] : []), ...list];
+    const esc = (x) => String(x).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    return opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+  },
+
   toggle(id, on) { return `<button class="ost-toggle${on ? " on" : ""}" data-id="${id}" role="switch" aria-checked="${on}"><span></span></button>`; },
   stepper(id, time) {
     return `<span class="ost-stepper" data-id="${id}" data-time="${time}"><button class="ost-step" data-d="-15" aria-label="Earlier">−</button><span class="ost-time">${this.fmt(time)}</span><button class="ost-step" data-d="15" aria-label="Later">+</button></span>`;

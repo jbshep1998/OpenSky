@@ -1,7 +1,7 @@
 /* MMM-OpenSky-Header
  * Always-on header: family name • clock • current weather • (optional) sports pill • countdown pill.
  * - Weather is fetched by the node helper (Open-Meteo by default, no key; OpenWeatherMap with a key from
- *   secrets.json) and shared with other modules as OPENSKY_WEATHER { current, daily, units }.
+ *   secrets.json) and shared with other modules as OPENSKY_WEATHER { current, daily, hourly, units }.
  * - Countdown: the next holiday (built-in "US" set or none) or your own dates, plus birthdays found in the calendar.
  * - Sports pill: today's game for one team from ESPN's public scoreboard (unofficial, can change). Off by default.
  */
@@ -124,14 +124,17 @@ Module.register("MMM-OpenSky-Header", {
       this.updateDom(0);
       return;
     }
-    if (n !== "CALENDAR_EVENTS" || !Array.isArray(payload)) return;
-    // countdown.holidays "calendar" (countries other than the US): the next days of the Holidays calendar
-    if (this.config.countdown.holidays === "calendar") {
-      const hol = payload.filter((e) => e.calendarName === "Holidays" && e.fullDayEvent)
-        .map((e) => { const d = new Date(Number(e.startDate)); return { name: (e.title || "").trim(), date: new Date(d.getFullYear(), d.getMonth(), d.getDate()) }; });
+    // countdown.holidays "calendar" (countries other than the US, or a holiday calendar link): the Holidays calendar's
+    // days (OPENSKY_HOLIDAYS from MMM-OpenSky-Calendars: also there when they're shown as shaded days, not events)
+    if (n === "OPENSKY_HOLIDAYS" && payload && payload.days) {
+      if (this.config.countdown.holidays !== "calendar") return;
+      const hol = Object.entries(payload.days).map(([k, names]) => { const [y, m, d] = k.split("-").map(Number); return { name: names[0], date: new Date(y, m - 1, d) }; })
+        .sort((a, b) => a.date - b.date);
       const hk = JSON.stringify(hol);
       if (hol.length && hk !== this._holKey) { this._holKey = hk; this.calendarHolidays = hol; this.updateDom(0); }
+      return;
     }
+    if (n !== "CALENDAR_EVENTS" || !Array.isArray(payload)) return;
     if (this.config.countdown.birthdays === false) return;
     const list = payload
       .filter((e) => /birthday|\bbday\b/i.test(e.title || ""))
@@ -380,7 +383,7 @@ Module.register("MMM-OpenSky-Header", {
       }
       this.temp = p.current ? p.current.temp : null;
       this.wxId = p.current ? p.current.id : null;
-      this.sendNotification("OPENSKY_WEATHER", { current: p.current, daily: p.daily, units: this.config.weather.units });
+      this.sendNotification("OPENSKY_WEATHER", { current: p.current, daily: p.daily, hourly: p.hourly || [], units: this.config.weather.units });
       this.updateDom(0);
       return;
     }

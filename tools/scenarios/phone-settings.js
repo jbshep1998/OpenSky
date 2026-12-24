@@ -94,8 +94,19 @@ module.exports = async (page, h, app) => {
   await save();
   ok("save #2: °F back (saving again and again works)", settings().locale.units === "imperial");
 
+  // ---- Public holidays (#33): the town set Canada; a holiday calendar link instead, shown as shaded days ----
+  const holSel = () => phone.evaluate(() => { const f = [...document.querySelectorAll("#calendars .field")].find((x) => x.querySelector(".label")?.textContent.trim() === "Public holidays"); const s = f.querySelector("select"); return { value: s.value, n: s.options.length, ca: [...s.options].find((o) => o.value === "CA")?.textContent }; });
+  const hs0 = await holSel();
+  ok("phone: Public holidays follows the town (Canada), every country listed by name", hs0.value === "CA" && hs0.ca === "Canada" && hs0.n > 150, hs0);
+  await pick("#calendars", "Public holidays", "link");
+  await type('#calendars input[type=url]', "webcal://example.org/holidays.ics");
+  await tap("#calendars", ".seg button", "Shaded days");
+  await save();
+  S = settings();
+  ok("phone: a holiday calendar link, Shaded days — saved", S.calendar.holidays === "webcal://example.org/holidays.ics" && S.calendar.holidayStyle === "day", { holidays: S.calendar.holidays, style: S.calendar.holidayStyle });
+
   // ---- Calendars: holidays off, on-screen calendar, iCloud, color change, remove ----
-  await tap("#calendars", ".toggle", "Public holidays");
+  await pick("#calendars", "Public holidays", "none");
   await tap("#calendars", ".seg button", "Agenda");
   await tap("#calendars", ".seg button", "Hidden");
   await tap("#calendars", ".add", null);

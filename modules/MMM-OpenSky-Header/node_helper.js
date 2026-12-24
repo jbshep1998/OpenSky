@@ -62,7 +62,7 @@ module.exports = NodeHelper.create({
     if (n === "WEATHER_FETCH") {
       try {
         const w = await fetchWeather({ ...p, apiKey: secret("weather.openweathermap.apiKey") });
-        this.sendSocketNotification("WEATHER_RESULT", { ok: true, current: w.current, daily: w.daily });
+        this.sendSocketNotification("WEATHER_RESULT", { ok: true, current: w.current, daily: w.daily, hourly: w.hourly || [] });
       } catch (e) {
         this.sendSocketNotification("WEATHER_RESULT", { ok: false, error: e.message });
       }

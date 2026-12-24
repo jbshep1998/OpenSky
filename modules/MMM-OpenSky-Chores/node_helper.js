@@ -3,8 +3,9 @@
  *   OS_CH_TOGGLE {day, id, by}       → OS_CH_STATE (+ OS_CH_TICKED {id, done})
  *   OS_CH_SAVE {chore} · OS_CH_REMOVE {id} · OS_CH_REWARD {who, goal, text} → OS_CH_STATE, or OS_CH_ERROR {message}
  * Any change (here or from the phone) sends the board again.
- * Home's today tile: OS_CH_TODAY {day, total, left, people: [{name, color, left}]} — after the start, every change, and
- * every board (so a new day is picked up when the page asks).
+ * Home's today tile and Chores card: OS_CH_TODAY {day, total, left, people: [{name, color, anyone, total, left,
+ * chores: [{id, name, icon, time, stars, weekly, done, by}]}]} — after the start, every change, and every board (so a
+ * new day is picked up when the page asks).
  */
 const NodeHelper = require("node_helper");
 const path = require("path");
@@ -27,7 +28,8 @@ module.exports = NodeHelper.create({
     try {
       const d = new Date(), p = (n) => String(n).padStart(2, "0");
       const b = chores.board(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, this.cfg.people, this.cfg.firstDay);
-      const people = b.columns.map((c) => ({ name: c.name, color: c.color, anyone: !!c.anyone, total: c.chores.length, left: c.chores.filter((x) => !x.done).length })).filter((c) => c.total);
+      const people = b.columns.map((c) => ({ name: c.name, color: c.color, anyone: !!c.anyone, total: c.chores.length, left: c.chores.filter((x) => !x.done).length,
+        chores: c.chores.map((x) => ({ id: x.id, name: x.name, icon: x.icon, time: x.time, stars: x.stars, weekly: !!x.weekly, done: x.done, by: x.by })) })).filter((c) => c.total);
       this.sendSocketNotification("OS_CH_TODAY", { day: b.day, total: people.reduce((a, c) => a + c.total, 0), left: people.reduce((a, c) => a + c.left, 0), people });
     } catch (e) { /* (Home just shows nothing) */ }
   },

@@ -59,6 +59,9 @@ Module.register("MMM-OpenSky-Calendar", {
     } else if (n === "CALENDAR_EVENTS" && Array.isArray(payload)) {
       this.events = payload;
       if (this.view === "agenda") this.drawAgenda(true);
+    } else if (n === "OPENSKY_HOLIDAYS" && payload) {   // holiday days / style changed: the month view's shaded days
+      const key = JSON.stringify(payload);
+      if (key !== this._holKey) { this._holKey = key; this.sendNotification("CX3_SET_CONFIG", { instanceId: this.config.instanceId }); }
     } else if (n === "OPENSKY_PAST_EVENTS") {   // Past events setting changed: redraw the month (its filter) and agenda
       this.sendNotification("CX3_SET_CONFIG", { instanceId: this.config.instanceId });
       if (this.view === "agenda") this.drawAgenda(true);
@@ -236,6 +239,10 @@ Module.register("MMM-OpenSky-Calendar", {
       head.innerHTML = `<span class="os-ag-dow"></span><span class="os-ag-date"></span>`;
       head.firstChild.textContent = big;
       head.lastChild.textContent = small;
+      // holidayStyle "day": the holiday's name on the day's heading (instead of an event)
+      const H = window.OpenSkyHolidays, dd = new Date(day);
+      const hol = H && H.style === "day" && H.days ? H.days[`${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, "0")}-${String(dd.getDate()).padStart(2, "0")}`] : null;
+      if (hol) { const t = document.createElement("span"); t.className = "os-ag-hol"; t.textContent = hol.join(" · "); head.appendChild(t); group.classList.add("os-ag-holiday"); }
       group.appendChild(head);
       for (const item of items) {
         const row = document.createElement("button");

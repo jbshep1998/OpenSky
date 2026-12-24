@@ -4,7 +4,7 @@
 A friendly family wall calendar and home dashboard for a Raspberry Pi touchscreen — the week ahead, shared lists,
 timers, photos, weather and smart-home controls on one screen. Built on [MagicMirror²](https://magicmirror.builders/).
 
-> **v2.3** — the newest release. **Documentation:** [cosmojm.github.io/OpenSky](https://cosmojm.github.io/OpenSky/) ·
+> **v2.5** — the newest release. **Documentation:** [cosmojm.github.io/OpenSky](https://cosmojm.github.io/OpenSky/) ·
 > what changed: [CHANGELOG.md](CHANGELOG.md) · where it's heading: [PLAN.md](PLAN.md).
 
 <!-- VIDEO: the newest video goes here (swap the id in both links: img.youtube.com/vi/<id>/… and watch?v=<id>) -->
@@ -57,6 +57,8 @@ The first video: [I Built My Family's Smart Calendar on a Raspberry Pi](https://
   ([Music add-on](https://cosmojm.github.io/OpenSky/music.html)): `opensky addon music`.
 
 ## What's new in 2.x
+- **2.5** — choose the cards on Home's right side: Lists, Photos, today's Chores, a Forecast, Up next or the week's Meals.
+- **2.4** — pick your country's public holidays (or paste a holiday calendar link), show them as shaded days, and trash days follow them.
 - **2.3** — scrolling works on touchscreens that act as a mouse (sliders worked, lists didn't scroll).
 - **2.2** — past events: faded, greyed out (past days too, so today stands out) or hidden.
 - **2.1** — recycling and yard waste set like the trash day; glass and cardboard weeks; the keyboard types into web pages.

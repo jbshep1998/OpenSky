@@ -1,5 +1,10 @@
 /* MMM-OpenSky-Home
- * The Home page: the week ahead (left), the family's lists and a photo card (right).
+ * The Home page: the week ahead (left), and two cards on the right, top and bottom (home.cards in opensky.json;
+ * Settings → Home cards, live via OPENSKY_HOME_CARDS_SET {cards}). Default: Lists on top, photos below.
+ *   lists · photos · chores (today's, tick them off) · forecast (now, the next hours, the coming days) ·
+ *   upnext (the next events, a countdown to the first) · meals (the week's meals) · off (the other card takes it all).
+ * A card with nothing to show (no lists, no chores today, no forecast yet…) gives its place to the photos; with no photos
+ * either, the other card takes the whole side.
  *
  * Calendar card: today + the next 6 days as tiles, plus a "Next Week" tile.
  *   - events: any calendar source that broadcasts CALENDAR_EVENTS (MagicMirror's standard)
@@ -11,7 +16,7 @@
  * Lists card: whatever list providers broadcast as OPENSKY_LISTS { source, lists: [{ id, title, color, items, loaded, error }] }
  *   (an item with done: true is shown checked — e.g. while its Undo is offered).
  *   "Add item" → OPENSKY_LIST_ADD {source, listId}; circle → OPENSKY_LIST_CHECK {source, listId, item, el};
- *   text → OPENSKY_LIST_EDIT {source, listId, item}. No lists → the photo card takes the whole right side.
+ *   text → OPENSKY_LIST_EDIT {source, listId, item}.
  * Photo card: a folder / USB stick (default) or Immich, via the node helper (/opensky-photo/<id>).
  *   Crossfades every photos.intervalSeconds, tap = next, pauses while another page is shown.
  * Meals (with the Meals page): each day tile shows its dinner (or its first meal) — OPENSKY_MEALS_WANTED {from, days}
@@ -30,7 +35,9 @@ Module.register("MMM-OpenSky-Home", {
     maxEventsPerDay: 4,
     eventColors: null,           // calendar.colors from opensky.json
     photos: { enabled: true, provider: "folder", folder: null, usb: true, url: null, intervalSeconds: 30 },
-    pickup: null                 // resolved pickup schedule (see lib/client/pickup.js); null = no icons
+    pickup: null,                // resolved pickup schedule (see lib/client/pickup.js); null = no icons
+    cards: ["lists", "photos"],  // the right side, top and bottom
+    choresOn: false, choresPage: null, mealsOn: false, mealsPage: null, calendarPage: null
   },
 
   getStyles() { return ["modules/opensky-lib/client/list-columns.css", "MMM-OpenSky-Home.css"]; },
@@ -42,12 +49,14 @@ Module.register("MMM-OpenSky-Home", {
     this.weekOffset = 0;
     this.mealsByDay = {};
     this.choresToday = null;
-    this.forecast = {};          // "YYYY-MM-DD" → { high, id }
+    this.forecast = {};          // "YYYY-MM-DD" → { high, low, id, rain }
+    this.hourly = [];            // [{ time: "YYYY-MM-DDTHH:MM", temp, id, rain }]
     this.lastDay = new Date().toDateString();
     setInterval(() => {          // midnight: back to this week
       const today = new Date().toDateString();
       if (today !== this.lastDay) { this.lastDay = today; this.weekOffset = 0; this.render(); }
       else if (this.overCount() !== this.drawnOver) this.renderCalendar();   // an event just ended: make room for the next
+      else if (this.shownCards().some((c) => c === "upnext" || c === "forecast")) this.renderCards();   // countdowns, the next hours
     }, 60 * 1000);
   },
 
@@ -73,6 +82,12 @@ Module.register("MMM-OpenSky-Home", {
       return;
     }
     if (n === "OPENSKY_PAST_EVENTS") { this.renderCalendar(); return; }   // Past events setting changed
+    // the Holidays calendar's days: shaded tiles (holidayStyle "day") and the pickup days they move
+    if (n === "OPENSKY_HOLIDAYS" && payload && payload.days) {
+      const key = JSON.stringify(payload);
+      if (key !== this._holKey) { this._holKey = key; this.holidays = payload; if (this.root) this.renderCalendar(); }
+      return;
+    }
     if (n === "OPENSKY_PICKUP_EVENTS" && Array.isArray(payload)) {
       const key = JSON.stringify(payload);
       if (key !== this._pickupKey) { this._pickupKey = key; this.pickupEvents = payload; this.renderCalendar(); }
@@ -83,6 +98,7 @@ Module.register("MMM-OpenSky-Home", {
       this.renderCalendar();
     } else if (n === "OPENSKY_WEATHER" && payload) {
       this.forecast = payload.daily || {};
+      this.hourly = Array.isArray(payload.hourly) ? payload.hourly : [];
       this.currentWx = payload.current || null;
       this.wxUnits = payload.units;
       this.renderCalendar();
@@ -92,6 +108,10 @@ Module.register("MMM-OpenSky-Home", {
     } else if (n === "OPENSKY_CHORES_TODAY" && payload && Array.isArray(payload.people)) {
       this.choresToday = payload;
       this.renderCalendar();
+    } else if (n === "OPENSKY_HOME_CARDS_SET" && payload && Array.isArray(payload.cards)) {
+      this.config.cards = payload.cards.slice(0, 2);
+      if (this.config.cards.includes("chores")) this.askChores(true);
+      this.renderCards();
     } else if (n === "OPENSKY_FRAME_REQUEST") {
       this.openFrame();
     } else if (n === "OPENSKY_FRAME_CLOSE") {
@@ -107,7 +127,7 @@ Module.register("MMM-OpenSky-Home", {
     } else if (n === "OPENSKY_IDLE_RESET") {
       if (this.weekOffset !== 0) { this.weekOffset = 0; this.renderCalendar(); }
     } else if (n === "PAGE_CHANGED") {
-      setTimeout(() => this.fitTitles(), 150);   // sizes are only measurable while the page is visible
+      setTimeout(() => { this.fitTitles(); this.fitCards(); }, 150);   // sizes are only measurable while the page is visible
     }
   },
 
@@ -143,14 +163,15 @@ Module.register("MMM-OpenSky-Home", {
         <div class="hd-week"></div>
       </section>
       <div class="hd-right">
-        <section class="hd-card hd-lists" hidden>
+        <section class="hd-card hd-lists hd-rcard" hidden>
           <header class="hd-card-head">
             <span class="hd-card-label">${this.icon("list")} Lists</span>
             ${Number.isInteger(this.config.listsPage) ? `<button class="hd-see-all">See all ${this.icon("right")}</button>` : ""}
           </header>
           <div class="hd-list-columns"></div>
         </section>
-        ${this.photosOn() ? `<section class="hd-photo" aria-label="Family photos">
+        ${["chores", "forecast", "upnext", "meals"].map((k) => `<section class="hd-card hd-rcard hd-x hd-x-${k}" data-card="${k}" hidden></section>`).join("")}
+        ${this.photosOn() ? `<section class="hd-photo hd-rcard" aria-label="Family photos" hidden>
           <div class="hd-photo-empty">${this.icon("image")}<span class="hd-photo-msg">Photos will appear here</span></div>
         </section>` : ""}
       </div>`;
@@ -169,6 +190,198 @@ Module.register("MMM-OpenSky-Home", {
   },
 
   render() { this.renderCalendar(); this.renderLists(); },
+
+  /* ======================= the right side: two cards ======================= */
+  // which card shows in each slot now: [top, bottom], null = empty (the other one takes the whole side)
+  shownCards() {
+    const want = (this.config.cards || ["lists", "photos"]).slice(0, 2);
+    const has = (k) => {
+      if (k === "lists") return this.allLists().length > 0;
+      if (k === "photos") return this.photosOn();
+      if (k === "chores") return !!(this.config.choresOn && this.choresToday && this.choresToday.total && this.choresToday.day === this.dateKey(new Date()));
+      if (k === "forecast") return Object.keys(this.forecast || {}).length > 0;
+      if (k === "upnext") return this.upcoming(new Date(), 6).length > 0;
+      if (k === "meals") return !!(this.config.mealsOn && Object.values(this.mealsByDay || {}).some((m) => m && Object.values(m).some(Boolean)));
+      return false;
+    };
+    const out = want.map((k) => (k !== "off" && has(k) ? k : null));
+    // nothing to show: the photos instead (once)
+    out.forEach((k, i) => { if (!k && want[i] !== "off" && has("photos") && !out.includes("photos") && !want.includes("photos")) out[i] = "photos"; });
+    if (out[0] && out[0] === out[1]) out[1] = null;
+    return out;
+  },
+
+  askChores(force) {
+    if (!this.config.choresOn) return;
+    if (force || this.choresAsked !== this.dateKey(new Date())) { this.choresAsked = this.dateKey(new Date()); this.sendNotification("OPENSKY_CHORES_WANTED"); }
+  },
+
+  renderCards() {
+    if (!this.root) return;
+    const right = this.root.querySelector(".hd-right");
+    const [top, bottom] = this.shownCards();
+    const el = (k) => (k === "lists" ? right.querySelector(".hd-lists") : k === "photos" ? right.querySelector(".hd-photo") : k ? right.querySelector(`.hd-x-${k}`) : null);
+    const a = el(top), b = el(bottom);
+    right.querySelectorAll(".hd-rcard").forEach((c) => { c.hidden = c !== a && c !== b; c.classList.remove("hd-slot-top", "hd-slot-bottom", "hd-slot-full"); });
+    if (a) { right.appendChild(a); a.classList.add(b ? "hd-slot-top" : "hd-slot-full"); }
+    if (b) { right.appendChild(b); b.classList.add(a ? "hd-slot-bottom" : "hd-slot-full"); }
+    this.root.classList.toggle("hd-no-lists", top !== "lists" && bottom !== "lists");
+    for (const k of [top, bottom]) if (k && this[`card_${k}`]) this[`card_${k}`](el(k));
+    this.fitCards();
+  },
+
+  // a card's head: its icon and name, and an optional "See all" button to a page
+  cardHead(icon, label, page, extra = "") {
+    return `<header class="hd-card-head"><span class="hd-card-label">${this.icon(icon)} ${this.esc(label)}</span>${extra}
+      ${Number.isInteger(page) ? `<button class="hd-see-all" data-page="${page}">See all ${this.icon("right")}</button>` : ""}</header>`;
+  },
+  wireSeeAll(card) {
+    const b = card.querySelector(".hd-see-all");
+    if (b) b.onclick = (e) => { e.stopPropagation(); this.sendNotification("PAGE_CHANGED", Number(b.dataset.page)); };
+  },
+
+  // rows that don't fit the card are left out (whole rows, never a cut-off one)
+  fitCards() {
+    if (!this.root) return;
+    this.root.querySelectorAll(".hd-x:not([hidden]) .hd-fit").forEach((box) => {
+      const rows = [...box.children];
+      rows.forEach((r) => { r.hidden = false; });
+      if (!box.clientHeight) return;
+      for (let i = rows.length - 1; i > 0 && box.scrollHeight > box.clientHeight + 1; i--) rows[i].hidden = true;
+    });
+  },
+
+  timeText(d, short) {
+    const twelve = !(typeof config !== "undefined" && config.timeFormat === 24);
+    const t = d.toLocaleTimeString(this.locale(), { hour: "numeric", minute: "2-digit", hour12: twelve });
+    return short ? t.replace(/:00(?= ?[AP]M)/i, "") : t;
+  },
+
+  /* ---- Chores: today's, per person; a tap ticks one off (the Chores page does the rest) ---- */
+  card_chores(card) {
+    const c = this.choresToday, EC = window.OpenSkyEventColors, icons = window.OpenSkyChoreIcons || {};
+    const svg = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+    const people = c.people.filter((p) => p.chores && p.chores.length);
+    const status = c.left ? `${c.left} left` : "All done!";
+    card.innerHTML = this.cardHead("check", "Chores", this.config.choresPage, `<span class="hd-x-sub${c.left ? "" : " hd-x-good"}">${status}</span>`) +
+      `<div class="hd-ch-cols" style="--n:${Math.min(3, Math.max(1, people.length))}"></div>`;
+    const cols = card.querySelector(".hd-ch-cols");
+    for (const p of people) {
+      const col = document.createElement("div");
+      col.className = "hd-ch-col";
+      const color = !p.anyone && p.color && EC && EC.colorOf(p.color), pair = color ? EC.pair(color) : null;
+      col.innerHTML = `<div class="hd-ch-who"><span class="hd-ch-dot"${pair ? ` style="background:${pair[0]}"` : ""}></span><b></b><small>${p.left ? `${p.left} left` : "✓"}</small></div><div class="hd-ch-items"></div>`;
+      col.querySelector("b").textContent = p.anyone ? (people.length > 1 || c.people.length > 1 ? "Anyone" : "Chores") : p.name;
+      const items = col.querySelector(".hd-ch-items");
+      for (const x of p.chores) {
+        const r = document.createElement("button");
+        r.className = "hd-ch-item" + (x.done ? " done" : "");
+        r.dataset.id = x.id;
+        r.innerHTML = `<span class="hd-ch-ic">${svg(icons[x.icon] || icons.star || "")}</span><span class="hd-ch-name"></span><span class="hd-ch-check">${svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>')}</span>`;
+        r.querySelector(".hd-ch-name").textContent = x.name + (x.done && p.anyone && x.by ? ` · ${x.by}` : "");
+        r.setAttribute("aria-pressed", String(!!x.done));
+        r.onclick = () => {
+          // shown at once, unless the Chores page asks who did it first
+          if (x.done || !p.anyone) r.classList.toggle("done");
+          this.sendNotification("OPENSKY_CHORE_TICK", { id: x.id });
+        };
+        items.appendChild(r);
+      }
+      cols.appendChild(col);
+    }
+    this.wireSeeAll(card);
+  },
+
+  /* ---- Forecast: now, the next hours, the coming days ---- */
+  card_forecast(card) {
+    const u = this.wxUnits === "metric" ? "km/h" : "mph";
+    const cur = this.currentWx, now = new Date();
+    const extra = cur && Number.isFinite(Number(cur.temp)) ? `<span class="hd-wx-now">${this.weatherIcon(cur.id)}<b>${Math.round(cur.temp)}°</b>${Number.isFinite(cur.feels) && cur.feels !== cur.temp ? `<small>Feels like ${cur.feels}°</small>` : ""}${Number.isFinite(cur.wind) ? `<small>Wind ${cur.wind} ${u}</small>` : ""}</span>` : "";
+    // the next hours: hourly data every 2 hours, 3-hour data as it comes
+    const hourKey = `${this.dateKey(now)}T${String(now.getHours()).padStart(2, "0")}:00`;
+    const ahead = (this.hourly || []).filter((h) => h.time >= hourKey);
+    const step = ahead.length > 1 && (new Date(ahead[1].time) - new Date(ahead[0].time)) <= 3600 * 1000 ? 2 : 1;
+    const hours = ahead.filter((h, i) => i % step === 0).slice(0, 7);
+    const drop = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>`;
+    const rain = (r, min) => (Number.isFinite(r) && r >= min ? `<span class="hd-fc-rain">${drop}${r}%</span>` : "");
+    const days = Object.keys(this.forecast).filter((k) => k >= this.dateKey(now)).sort().slice(0, 7);
+    const lo = Math.min(...days.map((k) => this.forecast[k].low)), hi = Math.max(...days.map((k) => this.forecast[k].high)), span = Math.max(1, hi - lo);
+    card.innerHTML = this.cardHead("sun", "Forecast", null, extra) + `
+      ${hours.length ? `<div class="hd-fc-hours">${hours.map((h, i) => { const d = new Date(h.time); return `<div class="hd-fc-hour"><small>${i === 0 && h.time === hourKey ? "Now" : this.timeText(d, true)}</small>${this.weatherIcon(h.id)}<b>${h.temp}°</b>${rain(h.rain, 20)}</div>`; }).join("")}</div>` : ""}
+      <div class="hd-fc-days hd-fit">${days.map((k, i) => { const f = this.forecast[k], d = new Date(`${k}T12:00`);
+        const name = i === 0 ? "Today" : i === 1 ? "Tomorrow" : d.toLocaleDateString(this.locale(), { weekday: "long" });
+        const L = Number.isFinite(f.low), left = L ? ((f.low - lo) / span) * 100 : 0, right = ((hi - f.high) / span) * 100;
+        return `<div class="hd-fc-day${i === 0 ? " today" : ""}"><span class="hd-fc-name">${name}</span>${this.weatherIcon(f.id)}<span class="hd-fc-r">${rain(f.rain, 20)}</span>
+          <span class="hd-fc-lo">${L ? `${f.low}°` : ""}</span><span class="hd-fc-bar"><i style="left:${left.toFixed(1)}%;right:${right.toFixed(1)}%"></i></span><span class="hd-fc-hi">${f.high}°</span></div>`; }).join("")}</div>`;
+  },
+
+  /* ---- Up next: the next events, a countdown to the first ---- */
+  // what's still to come (or going on now), soonest first, within two weeks
+  upcoming(now, max) {
+    const t = now.getTime(), today = this.dayStart(now).getTime(), until = today + 15 * 864e5;
+    const hide = typeof document !== "undefined" && document.body.classList.contains("os-past-hide");
+    return this.allEvents().filter((ev) => (ev.allDay ? ev.endDate > t || (ev.endDate === ev.startDate && ev.startDate >= today) : (ev.endDate > t || ev.startDate > t)) && ev.startDate < until && !(hide && this.isOver(ev)))
+      .sort((a, b) => a.startDate - b.startDate || (b.allDay - a.allDay)).slice(0, max);
+  },
+
+  countdown(ev, now) {
+    const today = this.dayStart(now).getTime(), dayOf = this.dayStart(new Date(ev.startDate)).getTime(), days = Math.round((dayOf - today) / 864e5);
+    if (ev.allDay) return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `In ${days} days`;
+    const min = Math.round((ev.startDate - now.getTime()) / 60000);
+    if (min <= 0) return ev.endDate > now.getTime() ? "Now" : "Starting now";
+    if (min < 60) return `In ${min} min`;
+    if (min < 6 * 60) { const h = Math.floor(min / 60), m = min % 60; return m ? `In ${h} h ${m} min` : `In ${h} h`; }
+    if (days === 0) return `In ${Math.round(min / 60)} h`;
+    return days === 1 ? "Tomorrow" : `In ${days} days`;
+  },
+
+  card_upnext(card) {
+    const now = new Date(), evs = this.upcoming(now, 6);
+    const day = (ev) => { const d = new Date(ev.startDate), n = Math.round((this.dayStart(d) - this.dayStart(now)) / 864e5);
+      return n <= 0 ? "Today" : n === 1 ? "Tomorrow" : d.toLocaleDateString(this.locale(), { weekday: "long" }); };
+    const when = (ev) => (ev.allDay ? "All day" : ev.startDate < now.getTime() ? `Until ${this.timeText(new Date(ev.endDate), true)}` : this.timeText(new Date(ev.startDate), true));
+    const first = evs[0];
+    card.innerHTML = this.cardHead("clock", "Up next", this.config.calendarPage) + `
+      <button class="hd-un-first"><span class="hd-un-bar"></span><span class="hd-un-main"><small></small><b></b><span class="hd-un-where"></span></span><span class="hd-un-count"></span></button>
+      <div class="hd-un-list hd-fit"></div>`;
+    const f = card.querySelector(".hd-un-first");
+    f.querySelector(".hd-un-bar").style.background = window.OpenSkyEventColors ? window.OpenSkyEventColors.bar(first) : "#9ca3af";
+    f.querySelector("small").textContent = `${day(first)} · ${when(first)}`;
+    f.querySelector("b").textContent = first.title;
+    f.querySelector(".hd-un-where").textContent = first.location || "";
+    const cd = this.countdown(first, now);
+    f.querySelector(".hd-un-count").textContent = cd;
+    f.querySelector(".hd-un-count").classList.toggle("now", cd === "Now" || cd === "Starting now");
+    f.onclick = () => this.sendNotification("CALENDAR_EVENT_CLICKED", first);
+    const list = card.querySelector(".hd-un-list");
+    for (const ev of evs.slice(1)) {
+      const r = document.createElement("button");
+      r.className = "hd-un-row";
+      r.innerHTML = `<span class="hd-un-dot"></span><span class="hd-un-name"></span><span class="hd-un-when"></span>`;
+      r.querySelector(".hd-un-dot").style.background = window.OpenSkyEventColors ? window.OpenSkyEventColors.bar(ev) : "#9ca3af";
+      r.querySelector(".hd-un-name").textContent = ev.title;
+      r.querySelector(".hd-un-when").textContent = `${day(ev)} · ${when(ev)}`;
+      r.onclick = () => this.sendNotification("CALENDAR_EVENT_CLICKED", ev);
+      list.appendChild(r);
+    }
+    this.wireSeeAll(card);
+  },
+
+  /* ---- Meals: the week's meals (the week shown on the left) ---- */
+  card_meals(card) {
+    const first = this.dayStart(new Date()); first.setDate(first.getDate() + this.weekOffset * 7);
+    const todayKey = this.dateKey(new Date()), order = ["breakfast", "lunch", "dinner", "snack"];
+    const rows = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(first); d.setDate(first.getDate() + i);
+      const m = this.mealsByDay[this.dateKey(d)] || {};
+      const names = order.map((k) => m[k]).filter(Boolean);
+      rows.push(`<button class="hd-ml-row${this.dateKey(d) === todayKey ? " today" : ""}${names.length ? "" : " empty"}"><span class="hd-ml-day"><b>${d.toLocaleDateString(this.locale(), { weekday: "short" })}</b><small>${d.getDate()}</small></span><span class="hd-ml-name">${names.length ? this.esc(names.join(" · ")) : "—"}</span></button>`);
+    }
+    card.innerHTML = this.cardHead("meal", "Meals", this.config.mealsPage) + `<div class="hd-ml-list hd-fit">${rows.join("")}</div>`;
+    card.querySelectorAll(".hd-ml-row").forEach((r) => { r.onclick = () => { if (Number.isInteger(this.config.mealsPage)) this.sendNotification("PAGE_CHANGED", this.config.mealsPage); }; });
+    this.wireSeeAll(card);
+  },
 
   /* ======================= photos ======================= */
   photosOn() { return !!(this.config.photos && this.config.photos.enabled !== false); },
@@ -378,9 +591,10 @@ Module.register("MMM-OpenSky-Home", {
       this.mealsFrom = this.dateKey(first);
       this.sendNotification("OPENSKY_MEALS_WANTED", { from: this.mealsFrom, days: 7 });
     }
-    if (this.config.chores && this.choresAsked !== this.dateKey(new Date())) {   // (and again each new day)
-      this.choresAsked = this.dateKey(new Date());
-      this.sendNotification("OPENSKY_CHORES_WANTED");
+    if (this.config.chores || (this.config.cards || []).includes("chores")) this.askChores();   // (and again each new day)
+    if (this.config.mealsOn && !this.config.meals && (this.config.cards || []).includes("meals") && this.mealsFrom !== this.dateKey(first)) {
+      this.mealsFrom = this.dateKey(first);
+      this.sendNotification("OPENSKY_MEALS_WANTED", { from: this.mealsFrom, days: 7 });
     }
     const fmt = (d, o) => d.toLocaleDateString(this.locale(), o);
     this.root.querySelector(".hd-week-range").textContent =
@@ -396,11 +610,13 @@ Module.register("MMM-OpenSky-Home", {
     const nwEnd = new Date(nwStart); nwEnd.setDate(nwStart.getDate() + 7);
     week.appendChild(this.nextWeekTile(nwStart, nwEnd, this.eventsBetween(events, nwStart, nwEnd)));
     this.fitTitles();
+    this.renderCards();
   },
 
   dayTile(day, events, isToday) {
     const tile = document.createElement("div");
-    tile.className = "hd-day" + (isToday ? " hd-is-today" : "");
+    const H = this.holidays, hol = H && H.style === "day" && H.days ? H.days[this.ymd(day)] : null;
+    tile.className = "hd-day" + (isToday ? " hd-is-today" : "") + (hol ? " hd-holiday" : "");
     const weather = this.forecast[this.dateKey(day)];
     tile.innerHTML = `
       <div class="hd-day-head">
@@ -408,7 +624,7 @@ Module.register("MMM-OpenSky-Home", {
         <span class="hd-day-num">${day.getDate()}</span>
         <span class="hd-day-wx">${weather ? `${this.weatherIcon(weather.id)}<span>${weather.high}°</span>${this.config.weatherLow && Number.isFinite(weather.low) ? `<span class="hd-day-lo">${weather.low}°</span>` : ""}` : ""}</span>
       </div>
-      <div class="hd-day-count"><span>${events.length ? `${events.length} event${events.length > 1 ? "s" : ""}` : ""}</span>${this.pickupIcons(day)}${isToday ? this.choresLeft(day) : ""}${this.mealOf(day)}</div>
+      <div class="hd-day-count"><span${hol ? ` class="hd-hol-name"` : ""}>${hol ? this.esc(hol.join(" · ")) : events.length ? `${events.length} event${events.length > 1 ? "s" : ""}` : ""}</span>${this.pickupIcons(day)}${isToday ? this.choresLeft(day) : ""}${this.mealOf(day)}</div>
       <div class="hd-day-events"></div>`;
     const list = tile.querySelector(".hd-day-events");
     const shown = this.eventsThatFit(events, this.config.maxEventsPerDay);
@@ -512,12 +728,13 @@ Module.register("MMM-OpenSky-Home", {
   },
 
   /* ======================= lists ======================= */
+  allLists() { return [...this.lists.entries()].flatMap(([source, lists]) => lists.map((l) => ({ ...l, source }))); },
+
   renderLists() {
     if (!this.root) return;
-    const all = [...this.lists.entries()].flatMap(([source, lists]) => lists.map((l) => ({ ...l, source })));
+    const all = this.allLists();
     const card = this.root.querySelector(".hd-lists");
-    card.hidden = !all.length;
-    this.root.classList.toggle("hd-no-lists", !all.length);
+    this.renderCards();
     const cols = card.querySelector(".hd-list-columns");
     cols.style.setProperty("--list-count", Math.min(3, Math.max(1, all.length)));
     cols.innerHTML = "";
@@ -532,6 +749,16 @@ Module.register("MMM-OpenSky-Home", {
   },
 
   /* ======================= curbside pickup ======================= */
+
+  // "YYYY-MM-DD" → holiday name, for the pickup schedule (cached per holiday list)
+  holidayNames() {
+    const H = this.holidays;
+    if (!H || !H.days) return {};
+    if (this._holNamesFor !== H) { this._holNamesFor = H; this._holNames = Object.fromEntries(Object.entries(H.days).map(([k, n]) => [k, n[0]])); }
+    return this._holNames;
+  },
+  esc(x) { return String(x).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]); },
+  ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; },
   // Small icons next to the "N events" counter: trash can (+ recycling) on trash day, leaf on yard-waste days.
   // From a pickup calendar (calendar link with "role": "pickup"): what its events on that day say, by keyword
   pickupFromCalendar(day) {
@@ -552,7 +779,8 @@ Module.register("MMM-OpenSky-Home", {
   pickupIcons(day) {
     const fromCal = this.pickupEvents && this.pickupEvents.length ? this.pickupFromCalendar(day) : null;
     if ((!this.config.pickup || !window.OpenSkyPickup) && !fromCal) return "";
-    const rules = this.config.pickup && window.OpenSkyPickup ? window.OpenSkyPickup.collectionsOn(day, this.config.pickup) : {};
+    const sched = this.config.pickup && this.config.pickup.holidays === "calendar" ? { ...this.config.pickup, holidayDays: this.holidayNames() } : this.config.pickup;
+    const rules = this.config.pickup && window.OpenSkyPickup ? window.OpenSkyPickup.collectionsOn(day, sched) : {};
     // both can be on: the calendar adds to the trash-day rules
     const c = fromCal ? { trash: !!(rules.trash || fromCal.trash), recycling: !!(rules.recycling || fromCal.recycling), recyclingKind: fromCal.recyclingKind || rules.recyclingKind || null,
       yard: !!(rules.yard || fromCal.yard), expected: !!rules.expected && !fromCal.yard, moved: rules.moved || null } : rules;
@@ -578,6 +806,10 @@ Module.register("MMM-OpenSky-Home", {
       calendar: `<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>`,
       list: `<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>`,
       image: `<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>`,
+      check: `<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12.5 3 3 5-6"/>`,
+      sun: `<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`,
+      clock: `<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
+      meal: `<path d="M5 3v7a2 2 0 0 0 2 2h1v9M10 3v7M7.5 3v6"/><path d="M18 21V3c-2.2 0-4 2.2-4 6v4h4"/>`,
       left: `<path d="M15 5l-7 7 7 7"/>`, right: `<path d="M9 5l7 7-7 7"/>`, plus: `<path d="M12 5v14M5 12h14"/>`
     }[name];
     return `<svg class="hd-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;

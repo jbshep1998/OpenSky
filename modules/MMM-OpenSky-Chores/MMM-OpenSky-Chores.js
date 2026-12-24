@@ -6,7 +6,8 @@
  * - Edit: a pencil on each chore, "+ Add a chore", and a tap on a person's name sets their reward.
  * - the auto-return goes back to today and leaves Edit.
  * Also tells Home what's left today: Home sends OPENSKY_CHORES_WANTED → OPENSKY_CHORES_TODAY {day, total, left, people},
- * and again on every change.
+ * and again on every change. Home's Chores card ticks one off with OPENSKY_CHORE_TICK {id} (today's; a chore for anyone
+ * asks who did it, the same as here).
  */
 Module.register("MMM-OpenSky-Chores", {
   defaults: {
@@ -49,7 +50,7 @@ Module.register("MMM-OpenSky-Chores", {
   ask() { this.sendSocketNotification("OS_CH_BOARD", { day: this.ymd(this.dayDate()) }); },
 
   /* ---------------- notifications ---------------- */
-  notificationReceived(n) {
+  notificationReceived(n, p) {
     if (n === "OPENSKY_IDLE_RESET") {
       this.closePopup();
       if (this.offset !== 0 || this.editing) { this.offset = 0; this.editing = false; this.ask(); this.render(); }
@@ -58,6 +59,14 @@ Module.register("MMM-OpenSky-Chores", {
     } else if (n === "OPENSKY_CHORES_WANTED") {
       if (this.todayLeft) this.sendNotification("OPENSKY_CHORES_TODAY", this.todayLeft);
       this.sendSocketNotification("OS_CH_TODAY");
+    } else if (n === "OPENSKY_CHORE_TICK" && p && p.id) {
+      // from Home's Chores card: today's chore, ticked (or un-ticked) the same way as on this page
+      const T = this.todayLeft;
+      const col = T && T.people.find((c) => c.chores && c.chores.some((x) => x.id === p.id));
+      const x = col && col.chores.find((y) => y.id === p.id);
+      if (!x) return;
+      if (!x.done && col.anyone && this.config.people.length) { this.whoDidIt(x, T.day); return; }
+      this.sendSocketNotification("OS_CH_TOGGLE", { day: T.day, id: x.id, by: "" });
     }
   },
 
@@ -227,7 +236,7 @@ Module.register("MMM-OpenSky-Chores", {
 
   // show it at once (the Pi's answer redraws in a moment)
   mark(id, done) {
-    const r = this.root.querySelector(`.ch-item[data-id="${CSS.escape(id)}"]`);
+    const r = this.root && this.root.querySelector(`.ch-item[data-id="${CSS.escape(id)}"]`);
     if (r) { r.classList.toggle("done", done); if (done) { r.classList.add("pop"); setTimeout(() => r.classList.remove("pop"), 500); } }
   },
 

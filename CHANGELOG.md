@@ -33,6 +33,27 @@
   top left of a computer window.
 - **Settings from a computer on the home network:** set a password under phone setup → Sign-in and access, then open the
   setup address from a Mac or PC on your Wi-Fi and sign in (the code on the screen still works; turn it off there).
+
+## 2.5.0 — 2026-12-24
+- **Choose the cards on Home's right side.** The right side of Home now has a top and a bottom card, each one of:
+  **Lists**, **Photos**, **Chores** (today's chores for each person — tick them off right on Home), **Forecast** (the
+  weather now with feels-like and wind, the next hours, and the coming days with highs, lows and the chance of rain),
+  **Up next** (the next event with a countdown, and what comes after it), **Meals** (the week's meals) or **Off** (the
+  other card takes the whole side). On the screen: Settings → Look & extras → *Home, right side* (works at once). On
+  the phone: Extras. In opensky.json: `"home": { "cards": ["forecast", "upnext"] }`. Lists over Photos stays the
+  default, so nothing changes until you pick. A card with nothing to show (no chores today, say) shows your photos.
+- The weather now also fetches the next hours, the chance of rain, the wind and the feels-like temperature (Open-Meteo
+  and OpenWeatherMap), for the Forecast card.
+
+## 2.4.0 — 2026-12-23
+- **Pick your public holidays** (#33): Settings on the screen and phone setup → Calendars list every country Nager.Date
+  has (about 200, by name). On the phone you can also paste **a holiday calendar's link** (.ics or webcal://) instead.
+- **Holidays as shaded days** (#33): a new *Holidays show as* setting. *Events* is the look so far; *Shaded days*
+  tints the holiday's day and shows its name — on the month view, Home and the agenda — instead of an event. The
+  countdown pill counts down to them either way. In opensky.json: `calendar.holidayStyle: "day"`.
+- **Trash and recycling follow your holidays** (#33): outside the US (or with a holiday calendar link), pickups move a
+  day after the holidays on your Holidays calendar, not the US federal ones. A new switch, *Holidays move pickups a day
+  later* (Settings and phone setup → Extras), turns it off where pickups don't change on holidays.
 - **Documentation website:** [cosmojm.github.io/OpenSky](https://cosmojm.github.io/OpenSky/) — the docs with a menu,
   search-friendly pages and a phone layout (thanks @chelming, #13 / #14). The phone setup's Google and Outlook guides
   link there.

@@ -68,6 +68,20 @@ body.os-dark .hd-meal { background: #3a2a17 !important; color: #f3c98b !importan
 body.os-dark .hd-chores { background: #2a3340 !important; color: #c9d2de !important; }
 body.os-dark .hd-chores-done { background: #17331f !important; color: #8fdca6 !important; }
 body.os-dark .hd-chore-n:not([style]) { background: #3a4554 !important; color: #e5e7eb !important; }
+/* Home's right-side cards: Chores, Forecast, Up next, Meals */
+body.os-dark :is(.hd-ch-item, .hd-fc-hours, .hd-un-first) { background: var(--dk-raise) !important; color: var(--dk-text) !important; }
+body.os-dark .hd-ch-item.done { background: #17331f !important; }
+body.os-dark :is(.hd-ch-who, .hd-wx-now b, .hd-fc-day, .hd-un-row, .hd-ml-row, .hd-un-main b) { color: var(--dk-text) !important; }
+body.os-dark :is(.hd-x-sub, .hd-ch-who small, .hd-ch-item.done .hd-ch-name, .hd-wx-now, .hd-fc-hour small, .hd-fc-lo, .hd-un-main small, .hd-un-where, .hd-un-when, .hd-ml-day small, .hd-ml-row.empty .hd-ml-name) { color: var(--dk-muted) !important; }
+body.os-dark .hd-x-sub.hd-x-good { color: #8fdca6 !important; }
+body.os-dark :is(.hd-fc-day, .hd-un-row, .hd-ml-row) { border-top-color: var(--dk-line) !important; }
+body.os-dark .hd-fc-bar { background: var(--dk-raise) !important; }
+body.os-dark .hd-fc-rain { color: #7cc0f5 !important; }
+body.os-dark .hd-un-count:not(.now) { background: var(--dk-tile) !important; color: var(--dk-text) !important; }
+body.os-dark .hd-ml-row.today { background: #3a2a17 !important; }
+body.os-dark .hd-ml-row.today .hd-ml-day b { color: #f3c98b !important; }
+body.os-dark .hd-ch-check { border-color: #4b5563 !important; }
+body.os-dark .hd-ch-item.done .hd-ch-check { border-color: #2f9e55 !important; }
 body.os-dark .hd-cal-alert { background: #4a2a1d !important; color: #ffc9a8 !important; }
 
 /* events everywhere: the same hue on a dark tile, light text */
@@ -199,3 +213,9 @@ body.os-dark .lc-list { background: color-mix(in srgb, var(--list-accent) 14%, #
 body.os-dark :is(.lc-list-title, .lc-add-item) { color: color-mix(in srgb, var(--list-accent) 60%, white) !important; }
 body.os-dark .lc-badge { background: color-mix(in srgb, var(--list-accent) 72%, black) !important; }
 body.os-dark .lc-add-item { background: rgba(255, 255, 255, .05) !important; }
+
+/* Holidays as shaded days */
+body.os-dark.os-holiday-days .CX3 .cell.os-holiday:not(.today) { background-color: #221c12 !important; }
+body.os-dark .CX3 .os-hol-name, body.os-dark .hd-day .hd-day-count > .hd-hol-name { color: #e0bd82 !important; }
+body.os-dark .os-ag-hol { background: #2b2316; color: #e0bd82; }
+body.os-dark .hd-day.hd-holiday:not(.hd-is-today) { background: #2a2418 !important; }
