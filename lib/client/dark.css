@@ -41,7 +41,7 @@ body.os-dark .hb-countdown { background: var(--dk-card) !important; color: var(-
 body.os-dark .hb-cd-when { color: var(--dk-sub) !important; }
 body.os-dark .hb-game { background: var(--dk-card) !important; color: var(--dk-text) !important; }
 body.os-dark :is(.hb-game-team, .hb-game-score.us) { color: var(--dk-text) !important; }
-body.os-dark :is(.hb-game-when, .hb-game-score, .hb-game-vs, .hb-game-final) { color: var(--dk-sub) !important; }
+body.os-dark :is(.hb-game-when, .hb-game-score, .hb-game-vs, .hb-game-final, .hb-game-label) { color: var(--dk-sub) !important; }
 body.os-dark .hb-game-wl:not(.w):not(.l) { background: var(--dk-raise) !important; color: var(--dk-sub) !important; }
 body.os-dark .hb-game-off { background: var(--dk-tile) !important; color: var(--dk-muted) !important; }
 body.os-dark .os-side-track { background: #141a22 !important; border-color: var(--dk-line) !important; }

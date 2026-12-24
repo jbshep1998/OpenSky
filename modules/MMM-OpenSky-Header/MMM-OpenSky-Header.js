@@ -24,6 +24,7 @@ Module.register("MMM-OpenSky-Header", {
     this.temp = null;
     this.wxId = null;
     this.game = null;
+    this.nextGame = null;
     if (this.config.sports && this.config.sports.team) this.pollGame();
 
     // clock
@@ -64,8 +65,8 @@ Module.register("MMM-OpenSky-Header", {
     row.appendChild(wx);
 
     // Sports game-day pill (only on the day of a game, gone at midnight)
-    const g = this.gameToday();
-    if (g) row.appendChild(this._gamePill(g));
+    const g = this.gameToday(), ng = this.upcomingGame();
+    if (g || ng) row.appendChild(this._gamePill(g, ng));
 
     // Top-right: quiet countdown to the next big holiday or family birthday
     const next = this._nextOccasion(this.now || new Date());
@@ -352,8 +353,8 @@ Module.register("MMM-OpenSky-Header", {
 
   /* ---------- Sports game-day pill ----------
    * ESPN's public scoreboard (no key, unofficial): today's game for config.sports.team in config.sports.league.
-   * Shown only on game day: before kickoff "@ Bills · 1 PM · CBS", live "● 14 – 17" (score only — ESPN's free feed
-   * updates the clock in jumps), afterwards "Final" + W/L. Polling: live every 60 s, before the start every 15 min
+   * The team's next scheduled game ("Next · @ Bills · Sun 1 PM · CBS"), and on game day: before kickoff "@ Bills · 1 PM · CBS", live "● 14 – 17" (score only — ESPN's free feed
+   * updates the clock in jumps), afterwards "Final" + W/L. The next game stays beside a live or final score. Polling: live every 60 s, before the start every 15 min
    * (every minute from 5 min before), otherwise hourly. */
   _localYMD(d) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`; },
 
@@ -388,8 +389,10 @@ Module.register("MMM-OpenSky-Header", {
     const team = String(this.config.sports.team).toUpperCase();
     let next = 60 * 60 * 1000;
     if (p && p.ok) {
-      const prev = JSON.stringify(this.game);
+      const prev = JSON.stringify([this.game, this.nextGame]);
+      this.nextGame = p.next ? this._parseGame(p.next, team) : null;
       this.game = p.event ? this._parseGame(p.event, team) : null;
+      if (p.nextFailed) next = 15 * 60 * 1000;
       if (this.game) {
         const untilKick = this.game.start - Date.now();
         if (this.game.state === "in") next = 60 * 1000;    // score only → once a minute is plenty
@@ -397,7 +400,7 @@ Module.register("MMM-OpenSky-Header", {
         else if (this.game.state === "off") next = 60 * 60 * 1000;     // postponed / canceled
         else next = 30 * 60 * 1000;                     // final: occasional score corrections
       }
-      if (JSON.stringify(this.game) !== prev) this.updateDom(0);
+      if (JSON.stringify([this.game, this.nextGame]) !== prev) this.updateDom(0);
     } else {
       Log.warn(`${this.name}: game score fetch failed: ${p && p.error}`);
       next = this.game && this.game.state === "in" ? 60 * 1000 : 15 * 60 * 1000;
@@ -422,7 +425,7 @@ Module.register("MMM-OpenSky-Header", {
     const name = String(st.type?.name || "");
     const off = /POSTPONED|CANCELED|CANCELLED|SUSPENDED|FORFEIT/.test(name);
     return {
-      start, state: off ? "off" : (st.type?.state || "pre"), detail: off ? (st.type?.description || "Postponed") : this._fmtDetail(st.type?.shortDetail || ""),
+      start, timeSet: c.timeValid !== false, state: off ? "off" : (st.type?.state || "pre"), detail: off ? (st.type?.description || "Postponed") : this._fmtDetail(st.type?.shortDetail || ""),
       us, them, home: us.home, network: (c.broadcasts || []).flatMap((b) => b.names || [b.media?.shortName]).filter(Boolean)[0] || "",
       possession: c.situation?.possession || null, redZone: !!c.situation?.isRedZone
     };
@@ -450,15 +453,45 @@ Module.register("MMM-OpenSky-Header", {
     return null;
   },
 
-  _gamePill(g) {
+  // The next game still ahead of us (today's game on the pill already counts when it hasn't started)
+  upcomingGame() {
+    const g = this.nextGame, today = this.gameToday();
+    if (!g || g.state !== "pre" || (today && today.state === "pre")) return null;
+    const now = this.now || new Date();
+    return g.start > now || this._localYMD(new Date(g.start)) === this._localYMD(now) ? g : null;
+  },
+
+  // "1 PM" today, "Sun 1 PM" this week, "Jan 3 · 1 PM" later; the day alone while the time isn't set
+  _fmtWhen(g) {
+    const locale = config.locale || "en-US", start = new Date(g.start), now = this.now || new Date();
+    const time = start.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", hour12: this.config.time.format12 }).replace(":00", "");
+    // While the time isn't set, ESPN's placeholder hour is Eastern: read the date there, or it slips a day further west
+    const date = g.timeSet ? start : new Date(start.toLocaleString("en-US", { timeZone: "America/New_York" }));
+    const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86400e3);
+    const day = date.toLocaleDateString(locale, days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" });
+    if (!g.timeSet) return day;
+    if (days === 0) return time;
+    return days < 7 ? `${day} ${time}` : `${day} · ${time}`;
+  },
+
+  // g: today's game (or null); ng: the next game (or null)
+  _gamePill(g, ng) {
     const el = document.createElement("div");
-    el.className = `hb-game hb-game-${g.state}`;
+    el.className = `hb-game hb-game-${g ? g.state : "upcoming"}`;
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[x]));
     // (the logo address comes from ESPN's feed too: escaped like the names, so it can't add attributes)
     const logo = (t) => /^https:\/\//.test(t.logo || "") ? `<img class="hb-game-logo" src="${esc(t.logo)}" alt="" onerror="this.remove()">` : "";
+    const matchup = (x) => `<span class="hb-game-vs">${x.home ? "vs" : "@"}</span>${logo(x.them)}<span class="hb-game-team">${esc(x.them.name)}</span>`
+      + `<span class="hb-game-when">${esc(this._fmtWhen(x))}</span>`;
+    if (!g) {
+      el.innerHTML = `${logo(ng.us)}<span class="hb-game-label">Next</span>${matchup(ng)}${ng.network ? `<span class="hb-game-when">${esc(ng.network)}</span>` : ""}`;
+      return el;
+    }
+    // Beside today's score: a shorter version, so the header stays on one line
+    const after = ng ? `<span class="hb-game-next"><span class="hb-game-label">Next</span>${matchup(ng)}</span>` : "";
     if (g.state === "off") {
       el.innerHTML = `${logo(g.us)}<span class="hb-game-vs">${g.home ? "vs" : "@"}</span>${logo(g.them)}<span class="hb-game-team">${esc(g.them.name)}</span>`
-        + `<span class="hb-game-when">${esc(g.detail)}</span>`;
+        + `<span class="hb-game-when">${esc(g.detail)}</span>` + after;
       return el;
     }
     if (g.state === "pre") {
@@ -472,7 +505,7 @@ Module.register("MMM-OpenSky-Header", {
       const them = `<span class="hb-game-score">${esc(g.them.score)}</span>${logo(g.them)}`;
       const status = g.state === "in" ? `<span class="hb-game-live"></span>` : `<span class="hb-game-final">Final</span>`;
       const result = g.state === "post" ? (g.us.winner ? `<span class="hb-game-wl w">W</span>` : g.them.winner ? `<span class="hb-game-wl l">L</span>` : `<span class="hb-game-wl">T</span>`) : "";
-      el.innerHTML = `${g.state === "in" ? status : ""}${us}<span class="hb-game-dash">–</span>${them}${g.state === "post" ? status + result : ""}`;
+      el.innerHTML = `${g.state === "in" ? status : ""}${us}<span class="hb-game-dash">–</span>${them}${g.state === "post" ? status + result : ""}` + after;
     }
     return el;
   }
