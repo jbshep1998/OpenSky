@@ -1,4 +1,5 @@
 /* MMM-OpenSky-Embed — a page that shows a web page: a Home Assistant dashboard, a camera, a family website…
+ * With "browser": true it's the Browser page instead: any website, with bookmarks (browser-view.js).
  * One instance per embed page (config.js makes them from opensky.json → embeds and pages).
  * - Without a PIN: the page loads the first time it's shown and stays loaded (logins and live views keep going).
  * - With a PIN (secrets.json): a keypad first, EVERY time. Leaving the page, the auto-return to Home or the screen
@@ -16,12 +17,18 @@ Module.register("MMM-OpenSky-Embed", {
     url: null,          // public address (opensky.json); a private one or a PIN page's lives in secrets.json
     locked: false,      // true when a PIN is set (config.js knows from secrets.json, never the PIN itself)
     pinLength: 4,
-    zoom: 1             // e.g. 0.8 to fit more of a busy dashboard
+    zoom: 1,            // e.g. 0.8 to fit more of a busy dashboard
+    browser: false,     // the Browser page: an address box and bookmarks instead of one address
+    keepOpenMinutes: 120   // the Browser page's "Keep open" button
   },
 
   getStyles() { return ["MMM-OpenSky-Embed.css"]; },
 
+  getScripts() { return this.config.browser ? ["modules/opensky-lib/client/browser-address.js", this.file("browser-view.js")] : []; },
+
   start() {
+    if (this.config.browser) Object.assign(this, window.OpenSkyBrowser);
+    this.marks = [];
     this.visible = false;
     this.unlocked = false;
     this.entered = "";
@@ -49,13 +56,19 @@ Module.register("MMM-OpenSky-Embed", {
   resume() {
     this.visible = true;
     if (this.config.locked) { this.lock(); return; }
-    if (!this.view && this.state !== "loading") { this.state = "loading"; this.render(); this.sendSocketNotification("OS_EMBED_INIT", { key: this.config.key, url: this.config.url }); }
+    if (!this.view && this.state !== "loading" && !(this.config.browser && this.state === "open")) this.load();
+  },
+  load() {
+    this.state = "loading";
+    this.render();
+    this.sendSocketNotification("OS_EMBED_INIT", { key: this.config.key, url: this.config.url, browser: this.config.browser });
   },
   suspend() { this.visible = false; if (this.config.locked) this.lock(); },
 
   notificationReceived(n, p) {
     // the first page is never "resumed" by MMM-pages: start it once everything is on screen
     if (n === "DOM_OBJECTS_CREATED") { setTimeout(() => { if (!this.hidden && !this.visible) this.resume(); }, 500); return; }
+    if (this.config.browser) { this.browserReset(n, p); return; }
     if (!this.config.locked) return;
     if (n === "OPENSKY_IDLE_RESET" || (n === "OPENSKY_SCREEN_SLEEP" && p)) this.lock();
   },
@@ -65,7 +78,10 @@ Module.register("MMM-OpenSky-Embed", {
     if (n === "OS_EMBED_OPEN") {
       this.busy = false;
       if (this.config.locked && !this.visible) return;   // left the page while the PIN was checked → stay locked
+      if (p.bookmarks) this.marks = p.bookmarks;
       this.open(p.url);
+    } else if (n.startsWith("OS_BROWSER_")) {
+      if (this.config.browser) this.browserNotification(n, p);
     } else if (n === "OS_EMBED_LOCKED") {
       this.lock();
     } else if (n === "OS_EMBED_ERROR") {
@@ -88,6 +104,7 @@ Module.register("MMM-OpenSky-Embed", {
     this.url = url;
     this.state = "open";
     this.unlocked = true;
+    if (this.config.browser) return this.openBrowser();
     this.root.innerHTML = `
       <div class="oe-frame"></div>
       <div class="oe-tools">
@@ -96,15 +113,33 @@ Module.register("MMM-OpenSky-Embed", {
         <button class="oe-tool oe-reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
         ${this.config.locked ? `<button class="oe-tool oe-lockbtn" aria-label="Lock"><svg viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="11" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg></button>` : ""}
       </div>`;
-    const v = document.createElement("webview");
-    v.className = "oe-view";
-    v.setAttribute("src", url);
+    const v = this.makeView(url);
     v.addEventListener("did-fail-load", (e) => {
       if (e.isMainFrame === false || e.errorCode === -3) return;   // -3 = aborted (normal while navigating)
       this.showError(`Couldn't open ${this.config.title}. Is it switched on and on the same Wi-Fi?`);
     });
+    this.root.querySelector(".oe-frame").appendChild(v);
+    this.root.querySelector(".oe-back").onclick = () => { if (v.canGoBack && v.canGoBack()) v.goBack(); };
+    this.root.querySelector(".oe-reload").onclick = () => v.reload();
+    // by hand: the keyboard types into whatever has the focus in the page (the page keeps its focus)
+    this.root.querySelector(".oe-kbd").onclick = () => {
+      const kb = this.keyboard();
+      if (kb && kb.target && kb.target.remote && kb.root && !kb.root.hidden) { kb.hideKeyboard(); return; }
+      v.focus();
+      this.keyboardFor(v, { on: 1, byHand: 1 });
+    };
+    const lockBtn = this.root.querySelector(".oe-lockbtn");
+    if (lockBtn) lockBtn.onclick = () => this.lock();
+  },
+
+  /** A <webview> that reports touches and text boxes. `partition` = its own cookies and storage. */
+  makeView(url, partition) {
+    const v = document.createElement("webview");
+    v.className = "oe-view";
+    if (partition) v.setAttribute("partition", partition);   // before the address: it can't change afterwards
+    v.setAttribute("src", url);
     v.addEventListener("dom-ready", () => {
-      if (this.config.zoom && this.config.zoom !== 1) v.setZoomFactor(this.config.zoom);
+      if (!this.config.browser && this.config.zoom && this.config.zoom !== 1) v.setZoomFactor(this.config.zoom);
       // Touches inside the page never reach the screen, so the idle return to Home would kick someone out mid-use.
       // The page reports activity through its console (at most every 5 s), which the screen can hear.
       v.executeJavaScript(`(() => { if (window.__osTouch) return; window.__osTouch = 1; let last = 0;
@@ -118,18 +153,7 @@ Module.register("MMM-OpenSky-Embed", {
       else if (m.startsWith("__opensky_kb__")) { try { this.keyboardFor(v, JSON.parse(m.slice(14))); } catch (err) { /* not ours */ } }
     });
     this.view = v;
-    this.root.querySelector(".oe-frame").appendChild(v);
-    this.root.querySelector(".oe-back").onclick = () => { if (v.canGoBack && v.canGoBack()) v.goBack(); };
-    this.root.querySelector(".oe-reload").onclick = () => v.reload();
-    // by hand: the keyboard types into whatever has the focus in the page (the page keeps its focus)
-    this.root.querySelector(".oe-kbd").onclick = () => {
-      const kb = this.keyboard();
-      if (kb && kb.target && kb.target.remote && kb.root && !kb.root.hidden) { kb.hideKeyboard(); return; }
-      v.focus();
-      this.keyboardFor(v, { on: 1, byHand: 1 });
-    };
-    const lockBtn = this.root.querySelector(".oe-lockbtn");
-    if (lockBtn) lockBtn.onclick = () => this.lock();
+    return v;
   },
 
   /* ---------------- typing into the page ---------------- */
@@ -172,6 +196,7 @@ Module.register("MMM-OpenSky-Embed", {
 
   showError(message) {
     this.state = "error";
+    this.root.classList.remove("ob");
     if (this.view) { this.view.remove(); this.view = null; }
     this.root.innerHTML = `
       <div class="oe-card oe-error">
@@ -183,7 +208,7 @@ Module.register("MMM-OpenSky-Embed", {
     this.root.querySelector(".oe-sub").textContent = message;
     this.root.querySelector(".oe-btn").onclick = () => {
       if (this.config.locked) this.lock();
-      else { this.state = "loading"; this.render(); this.sendSocketNotification("OS_EMBED_INIT", { key: this.config.key, url: this.config.url }); }
+      else this.load();
     };
   },
 
@@ -196,6 +221,7 @@ Module.register("MMM-OpenSky-Embed", {
     clearInterval(this._pauseTimer);
     this.pausedLeft = 0;
     if (this.view) { this.view.remove(); this.view = null; }   // the page is gone from the screen and memory
+    if (this.config.browser) { this.keepOpen(false); this.pageUrl = null; this.root && this.root.classList.remove("ob"); }
     this.state = "locked";
     this.render();
   },
@@ -208,7 +234,7 @@ Module.register("MMM-OpenSky-Embed", {
     this.renderDots();
     if (this.entered.length === this.config.pinLength) {
       this.busy = true;
-      this.sendSocketNotification("OS_EMBED_UNLOCK", { key: this.config.key, pin: this.entered });
+      this.sendSocketNotification("OS_EMBED_UNLOCK", { key: this.config.key, pin: this.entered, browser: this.config.browser });
       clearTimeout(this._busyTimer);
       this._busyTimer = setTimeout(() => { if (this.busy) { this.busy = false; this.entered = ""; this.renderDots(); this.message("Couldn't check the PIN — try again", true); } }, 6000);
     }

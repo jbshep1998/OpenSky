@@ -939,10 +939,29 @@
 
   function webCard() {
     const rows = el("div", { class: "rows" });
-    Object.entries(S.embeds).forEach(([k, e]) => rows.append(webRow(k, e, isSet(`embeds.${k}.pin`) ? "Locked with a PIN" : (e && e.url) || "Private address", () => editWeb(k), isSet(`embeds.${k}.pin`) ? icon("lock", "row-go") : null)));
+    Object.entries(S.embeds).forEach(([k, e]) => rows.append(webRow(k, e, isSet(`embeds.${k}.pin`) ? "Locked with a PIN" : e && e.browser ? "Any website, with bookmarks" : (e && e.url) || "Private address", () => editWeb(k), isSet(`embeds.${k}.pin`) ? icon("lock", "row-go") : null)));
     if (!Object.keys(S.embeds).length) rows.append(el("p", { class: "empty" }, "None yet."));
     return section("web", "web", "Web pages", "A page of its own for a Home Assistant dashboard, a camera, a website…",
-      rows, el("button", { type: "button", class: "add", onclick: addWeb }, icon("plus"), "Add a web page"));
+      rows, el("button", { type: "button", class: "add", onclick: addWeb }, icon("plus"), "Add a web page"),
+      Object.values(S.embeds).some((e) => e && e.browser) ? null : el("button", { type: "button", class: "add", onclick: addBrowser }, icon("plus"), "Add the web browser"));
+  }
+
+  // the Browser page: an embed page with "browser": true (address box and bookmarks, on the screen)
+  function addBrowser() {
+    let pin = "";
+    const err = el("p", { class: "err" });
+    sheet("Add the web browser", (b) => b.append(
+      el("p", { class: "hint" }, "A page for looking things up and reading recipes. It only opens secure websites, and never anything on your home network."),
+      field("PIN (optional)", el("input", { type: "password", class: "input", inputmode: "numeric", maxlength: "8", placeholder: "4–8 digits to lock the page", oninput: (e) => { pin = e.target.value.replace(/\D/g, ""); } }), "With a PIN, the page asks for it every time it opens."),
+      err), [["Cancel", "", () => {}], ["Add", "primary", () => {
+      if (pin && !/^\d{4,8}$/.test(pin)) { err.textContent = "A PIN is 4 to 8 digits"; return false; }
+      let key = "browser";
+      while (S.embeds[key] || S.cameras[key]) key += "-2";
+      S.embeds[key] = { title: "Browser", icon: "globe", browser: true };
+      if (pin) pending[`embeds.${key}.pin`] = pin;
+      if (!S.pages.includes(key)) S.pages.splice(Math.max(1, S.pages.length - 1), 0, key);
+      change(); render();
+    }]]);
   }
 
   function addWeb() {
@@ -969,7 +988,7 @@
 
   function editWeb(k) {
     const e = S.embeds[k];
-    sheet((e && e.title) || k, (b) => b.append(el("p", { class: "hint" }, isSet(`embeds.${k}.pin`) ? "This page is locked with a PIN." : `Address: ${(e && e.url) || "private"}`)),
+    sheet((e && e.title) || k, (b) => b.append(el("p", { class: "hint" }, isSet(`embeds.${k}.pin`) ? "This page is locked with a PIN." : e && e.browser ? "Any website, with bookmarks" : `Address: ${(e && e.url) || "private"}`)),
       [["Remove", "danger", () => {
         delete S.embeds[k];
         S.pages = S.pages.filter((p) => p !== k);

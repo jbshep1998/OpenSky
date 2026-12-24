@@ -133,6 +133,8 @@ Module.register("MMM-OpenSky-Sidebar", {
   },
 
   /* ---------------- auto-return ---------------- */
+  keptOpen() { return MM.getModules().withClass("MMM-OpenSky-Embed").some((m) => m.keepingOpen && m.keepingOpen()); },
+
   timerBusy() {
     const t = MM.getModules().withClass("MMM-OpenSky-Timer")[0];
     return !!(t && Array.isArray(t.timers) && t.timers.length);
@@ -150,6 +152,7 @@ Module.register("MMM-OpenSky-Sidebar", {
       } catch (e) { /* not available: page events only */ }
     }
     if (this.idleHandled || Date.now() - this.lastActivity < limit) return;
+    if (this.keptOpen()) return;   // the Browser page's "Keep open"
     this.idleHandled = true;
     const timerPage = this.config.pages.find((p) => p.key === "timer");
     if (timerPage && this.activeIndex === timerPage.index && this.timerBusy()) return;
@@ -171,7 +174,7 @@ Module.register("MMM-OpenSky-Sidebar", {
         if (typeof secs === "number") this.lastActivity = Math.max(this.lastActivity, Date.now() - secs * 1000);
       } catch (e) { /* page events only */ }
     }
-    if (Date.now() - this.lastActivity < limit || this.frameOn || this.isAsleep() || this.timerBusy() || this.uiBusy()) return;
+    if (Date.now() - this.lastActivity < limit || this.frameOn || this.isAsleep() || this.timerBusy() || this.keptOpen() || this.uiBusy()) return;
     this.sendNotification("HIDE_KEYBOARD");
     this.sendNotification("OPENSKY_FRAME_REQUEST");
   },
@@ -193,7 +196,7 @@ Module.register("MMM-OpenSky-Sidebar", {
     this.wake();
     if (this.config.screenServiceUrl) fetch(`${this.config.screenServiceUrl}/monitor/on`, { mode: "no-cors", signal: AbortSignal.timeout(3000) }).catch(() => {});
     this.sendNotification("OPENSKY_FRAME_CLOSE");
-    this.sendNotification("OPENSKY_IDLE_RESET");   // closes popups and Settings
+    this.sendNotification("OPENSKY_IDLE_RESET", { doorbell: true });   // closes popups and Settings
     this.sendNotification("HIDE_KEYBOARD");
     this.goPage(page.index);
     this.lastActivity = Date.now();
