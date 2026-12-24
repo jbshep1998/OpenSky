@@ -49,7 +49,7 @@ The first video: [I Built My Family's Smart Calendar on a Raspberry Pi](https://
 - **Light or dark** (or automatic at sunset), and in **English, Español, Français, Deutsch or Português (Brasil)** — translation fixes welcome.
 - **Your own web pages** as pages — a Home Assistant dashboard, a camera, a school portal — with the on-screen
   keyboard typing into them.
-- **Browser page:** any secure website on the screen, with an address box, bookmarks, text size and an optional PIN. It blocks the home network, insecure connections, downloads, pop-ups and ad domains ([Browser page](https://cosmojm.github.io/OpenSky/configure.html#browser-page-any-website-with-bookmarks)).
+- **Browser page:** any secure website on the screen, with an address box, bookmarks, text size and an optional PIN. It blocks the home network, insecure connections, downloads and pop-ups. Ads are allowed unless you tap **Block ads** on its start screen ([Browser page](https://cosmojm.github.io/OpenSky/configure.html#browser-page-any-website-with-bookmarks)).
 - **Cameras:** a doorbell or another RTSP camera (UniFi Protect too) as a page, live only while you're looking, and it can pop up when the doorbell rings, with a chime through the Pi's speaker (the live view has no sound).
 - **Set up from your phone:** scan the QR code on the screen; people, calendars, lists, photos and passwords in
   phone-friendly forms. Nothing to type on the screen.

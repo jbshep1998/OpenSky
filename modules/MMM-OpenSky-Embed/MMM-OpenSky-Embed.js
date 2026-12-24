@@ -79,6 +79,7 @@ Module.register("MMM-OpenSky-Embed", {
       this.busy = false;
       if (this.config.locked && !this.visible) return;   // left the page while the PIN was checked → stay locked
       if (p.bookmarks) this.marks = p.bookmarks;
+      if (p.adBlock !== undefined) this.adBlock = p.adBlock;
       this.open(p.url);
     } else if (n.startsWith("OS_BROWSER_")) {
       if (this.config.browser) this.browserNotification(n, p);

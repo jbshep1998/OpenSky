@@ -83,5 +83,7 @@ body.kb-open .oe-root { bottom: calc(40 * var(--vh) + 12px); }
 .ob-open span { font-size: 16px; color: #6b7280; }
 .ob-remove { flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%; background: none; color: #6b7280; font-size: 30px; cursor: pointer; }
 .ob-empty { grid-column: 1 / -1; margin: 0; font-size: 19px; color: #6b7280; }
-.ob-clear { margin-top: 24px; min-height: 52px; padding: 0 24px; border: 0; border-radius: 999px; background: #f3f4f6; color: #1f2937; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.ob-ads { margin: 24px 12px 0 0; }
+.ob-clear { margin-top: 24px; }
+.ob-ads, .ob-clear { min-height: 52px; padding: 0 24px; border: 0; border-radius: 999px; background: #f3f4f6; color: #1f2937; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
 .ob-note { margin-top: 10px; font-size: 17px; color: #6b7280; }

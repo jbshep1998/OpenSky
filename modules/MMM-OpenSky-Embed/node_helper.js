@@ -6,6 +6,7 @@
  *   OS_EMBED_UNLOCK {key, pin} → OS_EMBED_OPEN {key, url} | OS_EMBED_DENIED {key, wait?, error?}
  * The Browser page ({browser: true}) opens only once its safety rules are in place (lib/browser-guard.js):
  *   OS_BROWSER_STAR {key, url, title} / OS_BROWSER_UNSTAR {key, url} → OS_BROWSER_MARKS {key, bookmarks}
+ *   OS_BROWSER_ADBLOCK {key, on} → OS_BROWSER_ADBLOCK {key, on}
  *   OS_BROWSER_WHY {key, host} → OS_BROWSER_WHY {key, why}      OS_BROWSER_CLEAR {key} → OS_BROWSER_CLEARED {key, ok}
  */
 const NodeHelper = require("node_helper");
@@ -36,7 +37,7 @@ module.exports = NodeHelper.create({
     try {
       await guard.setup();
       this.browsers.add(key);
-      this.sendSocketNotification("OS_EMBED_OPEN", { key, url: "", bookmarks: bookmarks.list() });
+      this.sendSocketNotification("OS_EMBED_OPEN", { key, url: "", bookmarks: bookmarks.list(), adBlock: bookmarks.adBlock() });
     } catch (e) {
       console.error(`[OpenSky] Browser: not opened, its safety rules couldn't be set up (${e.message})`);
       this.sendSocketNotification("OS_EMBED_ERROR", { key, message: "The browser couldn't start safely. Restart the screen and try again." });
@@ -50,6 +51,7 @@ module.exports = NodeHelper.create({
     if (n === "OS_BROWSER_STAR") this.sendSocketNotification("OS_BROWSER_MARKS", { key, bookmarks: bookmarks.add(String(p.url || ""), p.title) });
     else if (n === "OS_BROWSER_UNSTAR") this.sendSocketNotification("OS_BROWSER_MARKS", { key, bookmarks: bookmarks.remove(String(p.url || "")) });
     else if (n === "OS_BROWSER_WHY") this.sendSocketNotification("OS_BROWSER_WHY", { key, why: rules.why(String(p.host || "")) });
+    else if (n === "OS_BROWSER_ADBLOCK") this.sendSocketNotification("OS_BROWSER_ADBLOCK", { key, on: rules.setAdBlock(p.on === true) });
     else if (n === "OS_BROWSER_CLEAR") {
       const ok = await rules.clear().then(() => true, () => false);
       this.sendSocketNotification("OS_BROWSER_CLEARED", { key, ok });
