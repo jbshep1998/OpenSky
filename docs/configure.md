@@ -181,7 +181,9 @@ By hand:
 - **Downloads and the file picker:** blocked. A website's "choose a file" button does nothing.
 - **New windows and pop-ups:** not opened. A link meant for a new window opens in the same page, but only right after you tap it.
 - **Other apps:** only web addresses open. Links to mail, phone and other apps don't.
-- **Ads:** domains from the StevenBlack hosts list are blocked. The Pi downloads the list and checks again once a week.
+- **Ads:** allowed by default. Many sites refuse to show a page with ads blocked.
+  The start screen has a **Block ads: off** button. Tap it to turn blocking on (it then reads **Block ads: on**). Tap again to turn it off.
+  When blocking is on, domains from the StevenBlack hosts list are blocked. The Pi downloads the list and checks again once a week.
   The copy is kept in `~/.cache/opensky/adblock-hosts.txt`. Until it's there, a short built-in list of ad domains is used.
   If the download fails, the last copy is kept.
 - If these rules can't be set up, the page doesn't open.

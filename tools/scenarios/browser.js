@@ -91,6 +91,8 @@ const run = async (page, h, app) => {
     const head = await page.evaluate((s) => ({ head: document.querySelector(s + " .ob-head")?.textContent, empty: !!document.querySelector(s + " .ob-empty"), addr: document.querySelector(s + " .ob-address")?.placeholder }), B);
     ok("1 the Browser page opens with the bookmarks start screen", head.head === "Bookmarks" && head.empty && /Search or type an address/.test(head.addr || ""), head);
     ok("1b the screen has no web page loaded yet", !(await viewCount()));
+    const adsStart = await page.evaluate((s) => document.querySelector(s + " .ob-ads")?.textContent, B);
+    ok("1c the start screen shows \"Block ads: off\" (ads are allowed by default)", adsStart === "Block ads: off", adsStart);
     shotGrim("browser-start.png");
     await h.shot("browser-start");
 
@@ -119,6 +121,18 @@ const run = async (page, h, app) => {
     await h.sleep(300);
     ok("3d remove deletes it from the file and the screen", (marksFile() || []).length === 0 && await page.evaluate((s) => !document.querySelector(s + " .ob-mark") && !!document.querySelector(s + " .ob-empty"), B));
 
+    // ---- the ad switch on the start screen: off → on → off, saved in the file each time
+    const adsText = () => page.evaluate((s) => document.querySelector(s + " .ob-ads")?.textContent, B);
+    const adsFlag = () => { try { return JSON.parse(fs.readFileSync(BOOKMARKS, "utf8")).adBlock; } catch (e) { return undefined; } };
+    await h.tap(`${B} .ob-ads`);
+    await until(async () => (await adsText()) === "Block ads: on", 20);
+    await until(async () => adsFlag() === true, 20);
+    ok("3e tapping the button turns blocking on, and the file has adBlock true", (await adsText()) === "Block ads: on" && adsFlag() === true, { text: await adsText(), file: adsFlag() });
+    await h.tap(`${B} .ob-ads`);
+    await until(async () => (await adsText()) === "Block ads: off", 20);
+    await until(async () => adsFlag() === false, 20);
+    ok("3f tapping again turns blocking off, and the file has adBlock false", (await adsText()) === "Block ads: off" && adsFlag() === false, { text: await adsText(), file: adsFlag() });
+
     // ---- the certificate gate: an untrusted certificate is REFUSED (most important)
     await typeAddress("badcert.test");
     const refusedMsg = await until(async () => /couldn't prove who it is/.test(await failText()), 60);
@@ -130,6 +144,8 @@ const run = async (page, h, app) => {
     await typeAddress("recipes.test");
     await until(async () => (await inView("document.getElementById('hello')?.textContent")) === "Test recipes", 60);
     ok("4c the trusted site still loads after the refusal", (await inView("document.getElementById('hello')?.textContent")) === "Test recipes");
+    const pageAgent = await inView("navigator.userAgent");
+    ok("4d inside the page, navigator.userAgent has Chrome/ and no Electron or magicmirror", typeof pageAgent === "string" && pageAgent.includes("Chrome/") && !/Electron/.test(pageAgent) && !/magicmirror/i.test(pageAgent), pageAgent);
 
     // ---- what a page can reach from inside: loopback, this Pi, the local fixture server — all must fail
     const NET = `(async () => {

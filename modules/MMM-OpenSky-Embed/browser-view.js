@@ -39,6 +39,7 @@ window.OpenSkyBrowser = {
         <div class="ob-start">
           <div class="ob-head">Bookmarks</div>
           <div class="ob-marks"></div>
+          <button class="ob-ads" aria-pressed="false"></button>
           <button class="ob-clear">Clear browsing data</button>
           <div class="ob-note" aria-live="polite"></div>
         </div>
@@ -69,10 +70,19 @@ window.OpenSkyBrowser = {
     q(".ob-smaller").onclick = () => size(-1);
     q(".ob-bigger").onclick = () => size(1);
     q(".ob-keep").onclick = () => this.keepOpen(!(this.keepUntil > Date.now()));
+    q(".ob-ads").onclick = () => this.sendSocketNotification("OS_BROWSER_ADBLOCK", { key: this.config.key, on: !this.adBlock });
+    this.drawAds();
     q(".ob-clear").onclick = () => this.sendSocketNotification("OS_BROWSER_CLEAR", { key: this.config.key });
     if (this.config.locked) q(".oe-lockbtn").onclick = () => this.lock();
     if (this.size === undefined) this.size = this.SIZES.indexOf(1);
     this.startPage();
+  },
+
+  drawAds() {
+    const button = this.root && this.root.querySelector(".ob-ads");
+    if (!button) return;
+    button.textContent = this.adBlock ? "Block ads: on" : "Block ads: off";
+    button.setAttribute("aria-pressed", String(!!this.adBlock));
   },
 
   keepOpen(on) {
@@ -171,6 +181,7 @@ window.OpenSkyBrowser = {
 
   browserNotification(n, p) {
     if (n === "OS_BROWSER_MARKS") { this.marks = p.bookmarks; this.drawMarks(); }
+    else if (n === "OS_BROWSER_ADBLOCK") { this.adBlock = p.on; this.drawAds(); }
     else if (n === "OS_BROWSER_WHY") this.failed(p.why);
     else if (n === "OS_BROWSER_CLEARED" && this.state === "open") {
       this.startPage();

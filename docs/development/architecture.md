@@ -93,8 +93,12 @@ screen and the other embed pages. In that session:
   after a recent tap. WebRTC is set to `disable_non_proxied_udp`.
 - Webviews in this session get fixed preferences: no preload, no Node integration, context isolation, sandbox,
   web security on, no insecure content.
-- Ads: a built-in list plus the StevenBlack hosts list (`~/.cache/opensky/adblock-hosts.txt`, fetched when older
-  than 7 days, kept on a failed fetch, not fetched under `OPENSKY_DRY_RUN=1`). A host matches its parent domains too.
+- Ads are allowed by default, because many sites refuse to show a page with ads blocked. The start screen's
+  **Block ads** switch (`adBlock` in `config/bookmarks.json`) turns blocking on. `createAdList().enabled` is set from it.
+- When blocking is on: a built-in list plus the StevenBlack hosts list (`~/.cache/opensky/adblock-hosts.txt`, fetched
+  when older than 7 days, kept on a failed fetch, not fetched under `OPENSKY_DRY_RUN=1`). A host matches its parent domains too.
+- User agent: `plainUserAgent` drops the app's and Electron's names (`magicmirror/x`, `Electron/x`), so the page
+  reports a plain Chrome.
 - If any part can't be set up, `setup()` rejects. The node helper then shows an error and the page doesn't open.
 
 Bookmarks (`lib/bookmarks.js`) live in `config/bookmarks.json` (next to `opensky.json`). Only https addresses under
@@ -107,8 +111,9 @@ Environment variables (for tests only; the test hooks need `OPENSKY_DRY_RUN=1`):
   test can reach a local server.
 - `OPENSKY_BROWSER_TEST_CERT`: a certificate fingerprint that the test accepts.
 
-Tests: `tools/test-browser.js` (address box, public-address check, ad list, proxy over real sockets, bookmarks) and
-`tools/scenarios/browser.js` (the screen: start page, address box, bookmarks, certificate and blocked-address messages).
+Tests: `tools/test-browser.js` (address box, public-address check, ad list and switch, proxy over real sockets, bookmarks,
+user agent) and `tools/scenarios/browser.js` (the screen: start page, the Block ads switch, address box, bookmarks,
+certificate and blocked-address messages, the user agent in the page).
 
 ## Phone setup (MMM-OpenSky-Setup)
 The node helper runs a plain `http` server on 0.0.0.0:`setup.port` (8090) **only while the pairing card is open**

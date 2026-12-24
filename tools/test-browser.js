@@ -176,6 +176,50 @@ function connectTo(port, target) {
   for (let i = 0; i < 205; i++) bookmarks.add(`https://site${i}.test/`, `S${i}`);
   ok("5n no more than 200 bookmarks", bookmarks.list().length === 200, bookmarks.list().length);
 
+  /* ---------------- the ad switch (ads are let through unless it is on) ---------------- */
+  const adFile = path.join(dir, "ads.bookmarks.json");
+  process.env.OPENSKY_BOOKMARKS = adFile;
+  const savedAdFlag = () => { try { return JSON.parse(fs.readFileSync(adFile, "utf8")).adBlock; } catch (e) { return undefined; } };
+  ok("6a no file yet → adBlock is false (ads are allowed by default)", bookmarks.adBlock() === false);
+  fs.writeFileSync(adFile, JSON.stringify({ version: 1, bookmarks: [{ url: "https://allrecipes.com/", title: "Allrecipes" }] }));
+  ok("6b a file with bookmarks but no adBlock setting → adBlock is false", bookmarks.adBlock() === false);
+  const on = bookmarks.setAdBlock(true);
+  ok("6c setAdBlock(true) returns true, adBlock() is true and the file holds adBlock true", on === true && bookmarks.adBlock() === true && savedAdFlag() === true, { on, saved: savedAdFlag() });
+  ok("6d the bookmarks are kept when the switch is set", bookmarks.list().length === 1 && bookmarks.list()[0].url === "https://allrecipes.com/");
+  bookmarks.add("https://www.bbc.co.uk/food", "BBC Food");
+  ok("6e adBlock survives adding a bookmark", bookmarks.adBlock() === true && savedAdFlag() === true && bookmarks.list().length === 2);
+  bookmarks.remove("https://allrecipes.com/");
+  ok("6f adBlock survives removing a bookmark", bookmarks.adBlock() === true && savedAdFlag() === true && bookmarks.list().length === 1);
+  ok("6g setAdBlock(false) turns it back off and the file agrees", bookmarks.setAdBlock(false) === false && bookmarks.adBlock() === false && savedAdFlag() === false);
+  ok("6h only a real true counts as on", bookmarks.setAdBlock("yes") === false && bookmarks.adBlock() === false && bookmarks.setAdBlock(1) === false);
+  ok("6i the switch's change does not drop the bookmarks", bookmarks.list().length === 1 && bookmarks.list()[0].url === "https://www.bbc.co.uk/food");
+
+  // createAdList: when ads are allowed (enabled = false), nothing is blocked
+  const allowed = guard.createAdList();
+  allowed.add(parsed);
+  allowed.enabled = false;
+  ok("6j with ads allowed, the built-in ad networks are not blocked (has() is false)", allowed.has("doubleclick.net") === false && allowed.has("ad.doubleclick.net") === false && allowed.has("rubiconproject.com") === false);
+  ok("6k with ads allowed, names from the full list are not blocked either", allowed.has("ads.example.net") === false && allowed.has("tracker.bad.org") === false);
+  allowed.enabled = true;
+  ok("6l turned back on, the same list blocks again", allowed.has("doubleclick.net") === true && allowed.has("ads.example.net") === true);
+
+  // the proxy with ads allowed: an ad name is not refused as an ad
+  const allowedProxy = guard.createProxy({ ads: Object.assign(guard.createAdList(), { enabled: false }), lookup });
+  const allowedPort = await allowedProxy.listen();
+  const tryAd = await connectTo(allowedPort, "doubleclick.net:443");
+  tryAd.socket.destroy();
+  ok("6m with ads allowed, the proxy does not refuse an ad name as an ad", allowedProxy.why("doubleclick.net") !== "ad", allowedProxy.why("doubleclick.net"));
+  allowedProxy.close();
+
+  // the user agent: Electron's and the app's names are removed, the browser's own parts stay
+  const ua = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) magicmirror/2.31.0 Chrome/120.0.6099.109 Electron/28.1.0 Safari/537.36";
+  const plainUa = guard.plainUserAgent(ua);
+  ok("7a plainUserAgent keeps Mozilla, AppleWebKit, Chrome and Safari", /Mozilla\/5\.0/.test(plainUa) && /AppleWebKit\/537\.36/.test(plainUa) && /Chrome\/120\.0\.6099\.109/.test(plainUa) && /Safari\/537\.36/.test(plainUa), plainUa);
+  ok("7b plainUserAgent drops magicmirror/x and Electron/x", !/magicmirror/i.test(plainUa) && !/Electron\//.test(plainUa), plainUa);
+  ok("7c the result is the browser's own user agent", plainUa === "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.109 Safari/537.36", plainUa);
+  const plainChrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.6099.109 Safari/537.36";
+  ok("7d a user agent with nothing to remove is unchanged", guard.plainUserAgent(plainChrome) === plainChrome);
+
   fs.rmSync(dir, { recursive: true, force: true });
 
   console.log(`SUMMARY pass=${pass} fail=${fail}`);
