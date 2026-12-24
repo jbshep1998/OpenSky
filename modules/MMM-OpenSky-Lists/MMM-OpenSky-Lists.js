@@ -6,6 +6,7 @@
  *     OPENSKY_LIST_ITEMS_ADDED {list, added, skipped, error, from}   (e.g. a meal's ingredients from the Meals page)
  *   OPENSKY_LIST_CHECK {source, listId, item}   → shown as done at once, with Undo; the provider is told after a few seconds
  *   OPENSKY_LIST_EDIT {source, listId, item}    → edit popup (Save / Done / Delete)
+ * Lists that can hold due dates (list.dates) get an optional "Due date" field in both popups.
  *   OPENSKY_LISTS_REFRESH                       → fetch again (e.g. the Home page came back on screen)
  * Every change goes through the node helper (the page never sees a token). No visible DOM of its own; popups live on <body>.
  */
@@ -13,13 +14,14 @@ Module.register("MMM-OpenSky-Lists", {
   defaults: {
     lists: [],            // [{ name, color, provider, project? }] — built by config.js from opensky.json (no tokens)
     refreshMinutes: 2,
-    undoSeconds: 5
+    undoSeconds: 5,
+    firstDayOfWeek: 0
   },
 
   SOURCE: "opensky",
 
-  getStyles() { return ["MMM-OpenSky-Lists.css"]; },
-  getScripts() { return ["modules/opensky-lib/client/opensky-client.js"]; },
+  getStyles() { return ["modules/opensky-lib/client/picker.css", "MMM-OpenSky-Lists.css"]; },
+  getScripts() { return ["modules/opensky-lib/client/opensky-client.js", "modules/opensky-lib/client/picker.js"]; },
 
   start() {
     this.lists = [];
@@ -147,25 +149,25 @@ Module.register("MMM-OpenSky-Lists", {
     this.openPopup({
       title: `Add to ${list.title}`, value: "", placeholder: "Type an item…", list,
       buttons: [{ cls: "osl-cancel", label: "Cancel" }, { cls: "osl-primary", label: "Add", busy: "Adding…", main: true,
-        run: (text) => this.call("add", list.id, { text }) }]
+        run: (text, due) => this.call("add", list.id, { text, due }) }]
     });
   },
 
   openEdit(list, item) {
     if (this.pending && this.pending.item.id === item.id) return;
     this.openPopup({
-      title: list.title, value: item.text, placeholder: "Item", list,
+      title: list.title, value: item.text, due: item.due, placeholder: "Item", list,
       buttons: [
         { cls: "osl-danger", label: "Delete", busy: "Deleting…", run: () => this.call("remove", list.id, { item }) },
         { cls: "osl-done", label: "Done ✓", run: () => { this.closePopup(); this.checkOff(list, item); return null; } },
         { cls: "osl-cancel", label: "Cancel" },
         { cls: "osl-primary", label: "Save", busy: "Saving…", main: true,
-          run: (text) => (text === item.text ? null : this.call("edit", list.id, { item, text })) }
+          run: (text, due) => (text === item.text && due === (item.due || "") ? null : this.call("edit", list.id, { item, text, due })) }
       ]
     });
   },
 
-  openPopup({ title, value, placeholder, list, buttons }) {
+  openPopup({ title, value, due, placeholder, list, buttons }) {
     this.closePopup();
     const overlay = document.createElement("div");
     overlay.className = "osl-overlay";
@@ -173,6 +175,11 @@ Module.register("MMM-OpenSky-Lists", {
       <div class="osl-modal" role="dialog">
         <div class="osl-head"><span class="osl-title"></span><button class="osl-x" aria-label="Close">×</button></div>
         <input type="text" class="osl-input" maxlength="500" autocomplete="off" />
+        <div class="osl-due" hidden>
+          <span class="osl-due-label">Due date</span>
+          <input type="date" class="osl-date" data-osp-title="Due date" />
+          <button type="button" class="osl-btn osl-cancel osl-nodate">No date</button>
+        </div>
         <div class="osl-error" hidden></div>
         <div class="osl-actions"></div>
       </div>`;
@@ -182,6 +189,15 @@ Module.register("MMM-OpenSky-Lists", {
     const input = overlay.querySelector(".osl-input");
     input.value = value;
     input.placeholder = placeholder;
+    const date = overlay.querySelector(".osl-date"), noDate = overlay.querySelector(".osl-nodate");
+    if (list.dates) {
+      overlay.querySelector(".osl-due").hidden = false;
+      date.value = due || "";
+      const showNoDate = () => { noDate.hidden = !date.value; };
+      date.addEventListener("change", showNoDate);
+      noDate.onclick = () => { date.value = ""; showNoDate(); };
+      showNoDate();
+    }
     const err = overlay.querySelector(".osl-error");
     const actions = overlay.querySelector(".osl-actions");
     let main = null;
@@ -194,7 +210,7 @@ Module.register("MMM-OpenSky-Lists", {
         if (!b.run) { this.closePopup(); return; }
         const text = input.value.replace(/\s+/g, " ").trim();
         if (b.main && !text) { err.textContent = "Please type something first"; err.hidden = false; input.focus(); return; }
-        const pending = b.run(text);
+        const pending = b.run(text, list.dates ? date.value : undefined);
         if (!pending) { this.closePopup(); return; }
         this.busy = true;
         el.textContent = b.busy || "…";
@@ -221,12 +237,14 @@ Module.register("MMM-OpenSky-Lists", {
     overlay.addEventListener("pointerdown", (e) => { pressedOutside = e.target === overlay; });
     overlay.addEventListener("click", (e) => { if (e.target === overlay && pressedOutside && !this.busy) this.closePopup(); });
     document.body.appendChild(overlay);
+    if (list.dates && window.OpenSkyPicker) window.OpenSkyPicker.enhance(overlay, { firstDayOfWeek: this.config.firstDayOfWeek });
     this.popup = overlay;
     setTimeout(() => input.focus(), 50);   // (the on-screen keyboard follows the focus)
   },
 
   closePopup() {
     if (!this.popup) return;
+    if (window.OpenSkyPicker) window.OpenSkyPicker.closeAll();
     this.popup.remove();
     this.popup = null;
     this.busy = false;

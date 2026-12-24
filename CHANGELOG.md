@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Due dates on lists:** an optional **Due date** when adding or editing an item. The list shows Today, Tomorrow or
+  the date under it, in red once it has passed. Works with lists on the Pi, Todoist, and Home Assistant lists that
+  support due dates (Google Tasks through Home Assistant does). Guide: [docs/configure.md](docs/configure.md#lists).
 - **Browser page:** a page that opens any secure website, with an address box (a name opens the site, words make a
   DuckDuckGo search), bookmarks (a star to save, kept in `config/bookmarks.json` and included in backups), text size,
   **Keep open** and **Clear browsing data**. Add it from phone setup → Web pages → Add the web browser, with an optional

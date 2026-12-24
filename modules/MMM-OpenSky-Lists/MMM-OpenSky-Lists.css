@@ -49,6 +49,11 @@
   font-size: 22px;
 }
 .osl-input:focus { outline: none; border-color: var(--osl-accent); }
+.osl-due { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.osl-due[hidden], .osl-nodate[hidden] { display: none; }
+.osl-due-label { font-size: 19px; font-weight: 700; }
+.osl-due .osp-field { flex: 1; min-width: 0; min-height: 54px; padding: 0 16px; border: 2px solid #e5e7eb; border-radius: 14px; background: #fff; color: #1f2937; font-size: 19px; }
+body.os-dark .osl-due .osp-field { background: var(--dk-tile); color: var(--dk-text); border-color: var(--dk-line); }
 .osl-error { margin-top: 10px; color: #b4432f; font-size: 17px; font-weight: 600; }
 .osl-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .osl-btn {

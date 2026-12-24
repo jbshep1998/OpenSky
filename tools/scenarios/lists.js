@@ -8,7 +8,7 @@ module.exports = async (page, h) => {
     title: c.querySelector(".lc-list-title").textContent, badge: c.querySelector(".lc-badge").textContent,
     items: [...c.querySelectorAll(".lc-item")].map((r) => r.querySelector(".lc-item-text").textContent + (r.classList.contains("is-done") ? " ✓" : "")) })));
   const groceries = async () => ((await cards()).find((c) => c.title === "Groceries") || { items: [] });
-  const popup = () => page.evaluate(() => { const m = document.querySelector(".osl-overlay"); return m ? { title: m.querySelector(".osl-title").textContent, value: m.querySelector(".osl-input").value, error: m.querySelector(".osl-error").hidden ? "" : m.querySelector(".osl-error").textContent, buttons: [...m.querySelectorAll(".osl-btn")].map((b) => b.textContent) } : null; });
+  const popup = () => page.evaluate(() => { const m = document.querySelector(".osl-overlay"); return m ? { title: m.querySelector(".osl-title").textContent, value: m.querySelector(".osl-input").value, error: m.querySelector(".osl-error").hidden ? "" : m.querySelector(".osl-error").textContent, buttons: [...m.querySelectorAll(".osl-actions .osl-btn")].map((b) => b.textContent) } : null; });
   const typeIn = (v) => page.evaluate((v) => { document.querySelector(".osl-input").value = v; }, v);
   const press = (label) => page.evaluate((l) => [...document.querySelectorAll(".osl-btn")].find((b) => b.textContent === l).click(), label);
   const until = async (fn, tries = 20) => { for (let i = 0; i < tries && !(await fn()); i++) await h.sleep(300); return fn(); };
@@ -103,6 +103,33 @@ module.exports = async (page, h) => {
   await until(async () => (await lp()).cols[0].n === 1);
   ok("Add item works from the Lists page", stored("Groceries").includes("Coffee") && (await lp()).cols[0].n === 1, stored("Groceries"));
   await h.shot("lists-page");
+
+  // ---- due dates: Add → the touch picker → label on Home; edit → "No date" ----
+  await h.tap(".os-page-home"); await h.sleep(1500);
+  const dueRow = () => page.evaluate(() => { const r = document.querySelector(".osl-due"); if (!r || r.hidden) return null; const n = r.querySelector(".osl-nodate"); return { text: r.querySelector(".osp-text").textContent, noDate: !n.hidden && n.getClientRects().length > 0 }; });
+  const label = (text) => page.evaluate((t) => { const r = [...document.querySelectorAll(".hd-lists .lc-item")].find((x) => x.querySelector(".lc-item-text").textContent === t); const d = r && r.querySelector(".lc-due"); return d ? d.textContent : r ? "" : null; }, text);
+  const dueOf = (text) => (JSON.parse(fs.readFileSync(FILE, "utf8")).lists.Groceries || []).find((x) => x.text === text)?.due;
+  const tomorrow = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+  await h.tap(".hd-lists .lc-add-item"); await h.sleep(500);
+  let row = await dueRow();
+  ok("Add popup has an optional 'Due date' (empty, no 'No date' button)", row && row.text === "Pick a date" && !row.noDate, row);
+  await typeIn("Cake");
+  await h.tap(".osl-due .osp-field"); await h.sleep(500);
+  if (!(await h.box(`.osp-day[data-v="${tomorrow}"]`))) await h.tap(".osp-next");   // tomorrow is in the next month
+  await h.tap(`.osp-day[data-v="${tomorrow}"]`); await h.sleep(500);
+  row = await dueRow();
+  ok("picked in the touch picker: shown in the popup, with 'No date'", row && row.text !== "Pick a date" && row.noDate && !(await page.evaluate(() => !!document.querySelector(".osp-overlay"))), row);
+  await press("Add");
+  await until(async () => (await label("Cake")) === "Tomorrow");
+  ok("added with a date: 'Tomorrow' under the item on Home, saved on the Pi", (await label("Cake")) === "Tomorrow" && dueOf("Cake") === tomorrow, { label: await label("Cake"), due: dueOf("Cake") });
+  await tapItem("Cake", ".lc-due"); await h.sleep(500);
+  row = await dueRow();
+  ok("tap the date → edit popup with that date", row && row.noDate && row.text !== "Pick a date", row);
+  await h.tap(".osl-nodate"); await h.sleep(200);
+  row = await dueRow();
+  await press("Save");
+  await until(async () => (await label("Cake")) === "");
+  ok("'No date' → Save: the label and the saved date are gone", row && row.text === "Pick a date" && !row.noDate && (await label("Cake")) === "" && dueOf("Cake") === undefined, { row, due: dueOf("Cake") });
 
   const f = Object.entries(R).filter(([, v]) => !v).map(([k]) => k);
   h.log(`SUMMARY: ${f.length ? "FAILED: " + f.join("; ") : "ALL CHECKS PASSED"} (${Object.keys(R).length} checks)`);
