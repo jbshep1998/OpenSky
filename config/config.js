@@ -283,12 +283,13 @@ function embedPin(key) {
 for (const [key, e] of Object.entries(embeds)) {
   if (PAGES[key] || !/^[a-z][a-z0-9-]{0,30}$/.test(key) || !e) continue;
   const pinLength = embedPin(key);
-  PAGE_INFO[key] = { label: String(e.title || (PAGE_INFO[key] || {}).label || key), icon: e.icon || (key === "smarthome" ? "smarthome" : "embed") };
+  PAGE_INFO[key] = { label: String(e.title || (PAGE_INFO[key] || {}).label || key), icon: e.icon || (e.browser === true ? "globe" : key === "smarthome" ? "smarthome" : "embed") };
   PAGES[key] = () => [{
     module: "MMM-OpenSky-Embed",
     classes: `opensky-embed-${key}`,   // MMM-pages tells embed pages apart by this class
     position: "fullscreen_above",
-    config: { key, title: PAGE_INFO[key].label, url: pinLength ? null : (e.url || null), locked: pinLength > 0, pinLength: pinLength || 4, zoom: Number(e.zoom) || 1 }
+    config: { key, title: PAGE_INFO[key].label, url: pinLength ? null : (e.url || null), locked: pinLength > 0, pinLength: pinLength || 4, zoom: Number(e.zoom) || 1,
+      ...(e.browser === true ? { browser: true, url: null, keepOpenMinutes: Number(e.keepOpenMinutes) > 0 ? Math.min(Number(e.keepOpenMinutes), 720) : 120 } : {}) }
   }];
 }
 

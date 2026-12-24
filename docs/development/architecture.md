@@ -76,6 +76,40 @@ ffmpeg's own messages are never logged because they contain it (they're sorted i
 off UniFi Protect addresses. Phone setup's test is `POST /api/camera/test` (one picture). Tests: `OPENSKY_FFMPEG`
 points at another ffmpeg; `tools/fixtures/rtsp-camera.js` is a stand-in camera.
 
+## Browser page (lib/browser-guard.js)
+A Browser page is an embed page with `browser: true` (MMM-OpenSky-Embed, `browser-view.js` on the screen; the node
+helper calls `lib/browser-guard.js`). Its websites use their own session, `persist:opensky-browser`, apart from the
+screen and the other embed pages. In that session:
+- All traffic goes through a small CONNECT-only proxy on 127.0.0.1 (a random port). The proxy looks names up itself
+  and connects to the address it checked, so a second lookup can't change the answer. It refuses any address that is
+  this Pi's own, a home IPv6 /64 or a private, loopback or link-local range. Redirects, WebSockets and names that
+  point at home are covered by the same check.
+- Only port 443 is proxied. Plain http is rewritten to https at the request level. Other schemes are cancelled,
+  except data, blob and about.
+- Certificates: only Chromium's own verdict is accepted. Anything else is refused and recorded as a "cert" reason.
+  This is set apart from the MagicMirror-wide acceptance of every certificate (see `electron.js`).
+- Permission requests and checks are all denied. Downloads are cancelled. The file chooser is switched off through
+  the debugger (`Page.setInterceptFileChooserDialog`). New windows are denied; a link opens in the same page only
+  after a recent tap. WebRTC is set to `disable_non_proxied_udp`.
+- Webviews in this session get fixed preferences: no preload, no Node integration, context isolation, sandbox,
+  web security on, no insecure content.
+- Ads: a built-in list plus the StevenBlack hosts list (`~/.cache/opensky/adblock-hosts.txt`, fetched when older
+  than 7 days, kept on a failed fetch, not fetched under `OPENSKY_DRY_RUN=1`). A host matches its parent domains too.
+- If any part can't be set up, `setup()` rejects. The node helper then shows an error and the page doesn't open.
+
+Bookmarks (`lib/bookmarks.js`) live in `config/bookmarks.json` (next to `opensky.json`). Only https addresses under
+2000 characters are kept, up to 200, with titles cut to 100 characters. A damaged file is renamed
+`bookmarks.json.damaged-<time>`, not overwritten. Backups include the file (`lib/backup.js`).
+
+Environment variables (for tests only; the test hooks need `OPENSKY_DRY_RUN=1`):
+- `OPENSKY_BOOKMARKS`: the bookmarks file to use (default: `bookmarks.json` next to the settings).
+- `OPENSKY_BROWSER_TEST_HOSTS`: a comma list of `name=address:port`. Each name is treated as a public website, so the
+  test can reach a local server.
+- `OPENSKY_BROWSER_TEST_CERT`: a certificate fingerprint that the test accepts.
+
+Tests: `tools/test-browser.js` (address box, public-address check, ad list, proxy over real sockets, bookmarks) and
+`tools/scenarios/browser.js` (the screen: start page, address box, bookmarks, certificate and blocked-address messages).
+
 ## Phone setup (MMM-OpenSky-Setup)
 The node helper runs a plain `http` server on 0.0.0.0:`setup.port` (8090) **only while the pairing card is open**
 (stops after 30 quiet minutes or Finish). Pairing: 6-digit code (crypto.randomInt, 10 min, timing-safe compare,

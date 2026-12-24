@@ -138,6 +138,58 @@ pick an icon, optionally lock it with a PIN, then **Restart now**. Edit or remov
   With a PIN, the page asks for it **every time** it's opened; leaving the page, the screen going to sleep or the
   auto-return to Home lock it again. Five wrong PINs in a row → a 30-second pause.
 
+## Browser page (any website, with bookmarks)
+A page for looking things up: recipes, a shop, a town's website. It has an address box, bookmarks and text size.
+It opens secure websites only (see *What is blocked* below). Protected video, like some streaming services use, does not play.
+
+**Easiest:** phone setup → **Web pages** → **Add the web browser**. Add a PIN if you want one, tap **Add**, then **Save** and **Finish**.
+By hand:
+```json
+"pages": ["home", "calendar", "lists", "browser"],
+"embeds": {
+  "browser": { "title": "Browser", "icon": "globe", "browser": true, "keepOpenMinutes": 120 }
+}
+```
+- `"browser": true` makes the page a browser. It has no address in `opensky.json`.
+- `keepOpenMinutes` is how long **Keep open** lasts. The default is 120. The most is 720.
+- **PIN (optional):** put it in `secrets.json`, 4 to 8 digits:
+  ```json
+  "embeds": { "browser": { "pin": "4826" } }
+  ```
+  With a PIN, the page asks for it every time it opens.
+
+**Using the page**
+- **Address box:** type an address or some words, then press Return. `allrecipes.com` opens that site. Words make a
+  DuckDuckGo search. `http://` addresses open as `https://`.
+- **Back**, **Forward** and **Reload** work as in a browser. Back with no earlier page goes to the bookmarks.
+- **Home** (the bookmark icon) shows the bookmarks and closes the page.
+- **Bookmarks:** tap the star to save the page you're on. The star fills in when the page is saved. Tap a bookmark to
+  open it. Tap **×** to remove it. Bookmarks are kept in `config/bookmarks.json` (up to 200) and are included in backups.
+- **A− / A+** change the text size, from 80% to 175%. The size goes back to normal when the screen returns to Home or sleeps.
+- **Keep open** turns on for `keepOpenMinutes`. It turns off by itself after that time, and when the screen returns
+  to Home or goes to sleep.
+- **Clear browsing data** signs you out of websites and removes the browser's cookies, site data and cache. It does
+  not remove bookmarks, and it does not touch the other pages.
+- With a PIN, a lock button in the bar locks the page again.
+
+**What is blocked**
+- **Your home network:** this Pi, the router and anything else at home. This includes a link or a name that leads there.
+  The page says so when it refuses one.
+- **Insecure connections:** only https on port 443 opens. A site with no https doesn't open.
+- **Bad certificates:** a site whose certificate doesn't check out doesn't open. Unlike the screen's other pages, this one checks.
+- **Camera, microphone, location and notifications:** always refused.
+- **Downloads and the file picker:** blocked. A website's "choose a file" button does nothing.
+- **New windows and pop-ups:** not opened. A link meant for a new window opens in the same page, but only right after you tap it.
+- **Other apps:** only web addresses open. Links to mail, phone and other apps don't.
+- **Ads:** domains from the StevenBlack hosts list are blocked. The Pi downloads the list and checks again once a week.
+  The copy is kept in `~/.cache/opensky/adblock-hosts.txt`. Until it's there, a short built-in list of ad domains is used.
+  If the download fails, the last copy is kept.
+- If these rules can't be set up, the page doesn't open.
+
+**Limits**
+- Protected video (Netflix-style) does not play.
+- The browser is updated less often than Chrome. Don't use it for banking or email.
+
 ## Cameras (doorbell, UniFi Protect…)
 A doorbell or another camera can be a page of its own, with a live picture when you open it.
 

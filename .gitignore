@@ -13,6 +13,7 @@ node_modules/
 config/calendar-cache/
 config/local-calendar.json*
 config/lists.json*
+config/bookmarks.json*
 config/device.json*
 config/wordgame.json*
 config/backup-status.json

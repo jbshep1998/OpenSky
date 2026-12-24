@@ -134,5 +134,10 @@ ok("19 cameras: a page each (class opensky-camera-<key>) with its key and title;
 ok("19b cameras: no address in the config, even when wrongly put in opensky.json (which is reported, without the address)",
   !/rtsp|SecretCamToken|WrongFileToken|7441/i.test(JSON.stringify(cm)) && camErrs.some((e) => /cameras\.front-door\.url belongs in secrets\.json/.test(e)) && !/WrongFileToken/.test(camErrs.join()), camErrs);
 
+// the Browser page: an embeds entry with browser:true → a browser page (no address, Keep open 120 minutes by default)
+const br = build({ pages: ["home", "browser"], embeds: { browser: { title: "Browser", icon: "globe", browser: true } } });
+const brm = br.modules.find((m) => m.classes === "opensky-embed-browser").config;
+ok("20 the Browser page: browser on, no address, Keep open 120 minutes by default", brm.browser === true && brm.url === null && brm.keepOpenMinutes === 120, brm);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`SUMMARY pass=${passed} fail=${failed}`);
