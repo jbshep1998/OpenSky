@@ -70,6 +70,9 @@
 }
 .hb-cd-ico{ display:inline-flex; width:34px; height:34px; align-items:center; justify-content:center; border-radius:50%; background:#fff; }
 .hb-cd-ico svg{ width:26px; height:26px; display:block; }
+.hb-countdown{ min-width:0; }
+.hb-cd-name{ overflow:hidden; text-overflow:ellipsis; min-width:40px; }
+.hb-cd-ico, .hb-cd-when{ flex:none; }
 .hb-cd-when{ color:#6b7280; font-weight:600; }
 .hb-cd-when::before{ content:"·"; margin-right:10px; color:#d1d5db; }
 .hb-countdown.hb-cd-today{ background:var(--cd-solid); color:#fff; }
@@ -102,7 +105,14 @@
 .hb-game-vs{ font-size:15px; font-weight:800; color:#6b7280; }
 .hb-game-team{ color:#1f2937; }
 .hb-game-when{ color:#4b5563; font-weight:700; font-size:18px; }
-.hb-game-pre .hb-game-when::before, .hb-game-off .hb-game-when::before{ content:"·"; margin-right:8px; color:#c3cad6; }
+.hb-game-pre .hb-game-when::before, .hb-game-off .hb-game-when::before, .hb-game-upcoming .hb-game-when::before{ content:"·"; margin-right:8px; color:#c3cad6; }
+.hb-game-label{ font-size:15px; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:.5px; }
+/* Next game beside today's score: behind a divider, smaller, without the opponent's name (its logo says it) */
+.hb-game > .hb-game-next{ display:inline-flex; align-items:center; gap:6px; margin-left:6px; padding-left:12px; border-left:2px solid #c3cad6; }
+.hb-game > .hb-game-next .hb-game-logo{ width:24px; height:24px; }
+.hb-game > .hb-game-next .hb-game-logo + .hb-game-team{ display:none; }
+.hb-game > .hb-game-next .hb-game-when::before{ content:none; }
+.hb-game-off > .hb-game-next .hb-game-logo + .hb-game-team, .hb-game-off > .hb-game-team{ display:none; }
 .hb-game-off{ background:#f3f4f6; color:#6b7280; }
 .hb-game-score{ font-variant-numeric:tabular-nums; color:#4b5563; min-width:22px; text-align:center; }
 .hb-game-score.us{ color:#002a5c; }

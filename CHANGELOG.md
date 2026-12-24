@@ -7,6 +7,8 @@
   PIN. It refuses the home network and the Pi itself, insecure connections, bad certificates, camera, microphone,
   location and notifications, downloads, the file picker, pop-up windows and ad domains (the StevenBlack hosts list,
   refreshed weekly). Protected video doesn't play. Guide: [docs/configure.md](docs/configure.md#browser-page-any-website-with-bookmarks).
+- **Sports: the next game is always in sight.** The pill now shows your team's next game on days without one, and
+  keeps it beside the score when today's game is live, final or postponed.
 - **Cameras: the doorbell brings its camera up.** A camera with *Show this camera when the doorbell rings* on wakes the
   screen and shows the camera when someone rings, then goes back to what it was doing after 60 seconds untouched
   (including sleep). The doorbell system calls a ring address on the Pi (UniFi Protect: Alarm Manager → Webhook, or any
