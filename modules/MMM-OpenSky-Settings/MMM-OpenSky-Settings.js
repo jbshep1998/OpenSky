@@ -5,6 +5,8 @@
  *
  * Sleep schedule: at the "off" time the screen sleeps (unless a timer is running). A touch wakes it; after a few
  * idle minutes in the night it sleeps again. At the "on" time it wakes. While asleep the hardware brightness goes to 0.
+ *
+ * Turn off when not used (idleOffMinutes): the same sleep after that long without a touch, at any time of day.
  */
 Module.register("MMM-OpenSky-Settings", {
   defaults: {
@@ -91,7 +93,13 @@ Module.register("MMM-OpenSky-Settings", {
     if (wasNight === undefined) return;   // first check after start: just learn where we are
     if (night && !wasNight && !this.timerBusy()) this.sendNotification("OPENSKY_SLEEP");
     else if (!night && wasNight) this.sendNotification("OPENSKY_WAKE");
-    else if (night && !sb.isAsleep() && !this.isOpen() && !this.timerBusy() && sb.idleSeconds() >= this.config.resleepMinutes * 60) this.sendNotification("OPENSKY_SLEEP");
+    else if (!sb.isAsleep() && !this.isOpen() && !this.timerBusy() && this.idleTooLong(sb, night)) this.sendNotification("OPENSKY_SLEEP");
+  },
+
+  // At night the short re-sleep applies; any time of day, the "Turn off when not used" time
+  idleTooLong(sb, night) {
+    const off = Number(this.state.settings.idleOffMinutes) || 0, idle = sb.idleSeconds();
+    return (night && idle >= this.config.resleepMinutes * 60) || (off > 0 && idle >= off * 60 && !sb.keptOpen());
   },
 
   // Software brightness (no hardware control): a see-through black layer over everything, ignoring touches
@@ -109,6 +117,12 @@ Module.register("MMM-OpenSky-Settings", {
   },
 
   /* ---------------- panel ---------------- */
+  // the offered times, plus a hand-edited one from device.json
+  idleChoices(current) {
+    const list = [[0, "Never"], [5, "5 minutes"], [10, "10 minutes"], [15, "15 minutes"], [30, "30 minutes"], [60, "1 hour"], [120, "2 hours"]];
+    return !current || list.some(([v]) => v === current) ? list : [...list, [current, `${current} minutes`]];
+  },
+
   isOpen() { return !!(this.panel && !this.panel.hidden); },
 
   open() {
@@ -166,6 +180,8 @@ Module.register("MMM-OpenSky-Settings", {
             <div class="ost-note">${methodNote}</div>
             <div class="ost-row"><span class="ost-label">Sleep turns off by</span><select class="ost-select ost-wide" data-screenoff>${Object.entries(st.screen.labels).map(([m, l]) => `<option value="${m}" ${m === st.screen.method ? "selected" : ""} ${st.screen.available[m] ? "" : "disabled"}>${l}${st.screen.available[m] ? "" : " — not found on this Pi"}</option>`).join("")}</select><button class="ost-btn ost-test-screen">Test</button></div>
             <div class="ost-note">Every screen is different: try the options with Test (it comes back after 10 seconds, or at a touch). If one doesn't suit your screen, use Black screen + dim.${st.screen.method === "auto" ? ` Now: ${st.screen.labels[st.screen.resolved].replace(/ \(.*/, "")}.` : ""}</div>
+            <div class="ost-row"><span class="ost-label">Turn off when not used</span><select class="ost-select" data-idleoff>${this.idleChoices(s.idleOffMinutes).map(([v, l]) => `<option value="${v}" ${v === s.idleOffMinutes ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+            <div class="ost-note">After this long without a touch the screen turns off; a touch wakes it. A running timer keeps it on.</div>
             <div class="ost-row">${this.toggle("dim", s.eveningDim.enabled)}<span class="ost-label">Dim in the evening</span></div>
             <div class="ost-sub" ${s.eveningDim.enabled ? "" : "hidden"}>
               <div class="ost-row"><span class="ost-label">From</span>${this.stepper("dimFrom", s.eveningDim.from)}</div>
@@ -215,6 +231,8 @@ Module.register("MMM-OpenSky-Settings", {
     this.bindStepper("sleepOn", (t) => this.change({ sleep: { on: t } }));
     const sel = q("[data-screenoff]");
     sel.onchange = () => this.change({ screenOff: sel.value });
+    const idle = q("[data-idleoff]");
+    idle.onchange = () => this.change({ idleOffMinutes: Number(idle.value) });
     q(".ost-test-screen").onclick = () => this.sendSocketNotification("OS_SET_SCREEN_TEST", { method: sel.value });
     const test = q(".ost-test");
     if (test) test.onclick = () => this.sendNotification("TIMER_TEST_CHIME");

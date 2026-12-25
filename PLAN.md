@@ -37,7 +37,7 @@ Legend: **default** = what a new install uses; ✅ = in the reference build alre
 | Hardware | Pi 5 + 24" Elo touch | Pi 5 / Pi 4 (Pi 3 = light mode?); any HDMI touchscreen; official Pi touch display | Test matrix needed |
 | Screen off/on | soft sleep (black cover + DDC backlight 0) ✅ | Settings → "Sleep turns off by" ✅: auto / black screen + dim / signal off (wlr-randr, came-back self-check + did-it-wake check) / HDMI-CEC (only when a TV answers) / display backlight; Test button; wake-on-touch input watcher. DDC/CI power-off removed after a real test fully powered down a touch monitor (only its power button woke it) | Auto-detect + "test" button |
 | Wake | touch / mouse / keyboard ✅ | + motion sensor (PIR) 💭; + presence (Home Assistant) | |
-| Sleep schedule | Settings page + HA automations ✅ | **built-in schedule** default ✅; Home Assistant optional | Don't require HA |
+| Sleep schedule | Settings page + HA automations ✅ | **built-in schedule** default ✅; turn off when not used ✅; Home Assistant optional | Don't require HA |
 | Calendar (read) | iCloud via CalDAV backend ✅ | **ICS URL** default ✅ (Google/Outlook/iCloud "secret address"); on-device ✅; iCloud + generic CalDAV ✅; Google Calendar API ✅ (own OAuth client, guided on the phone); Microsoft 365 / Outlook (Graph) | Several calendars, color per person |
 | Calendar (add/edit) | iCloud CalDAV ✅ | CalDAV ✅; Google (OAuth, read + write) ✅; Microsoft 365 💭; read-only mode ✅ | OAuth = setup friction; guide it |
 | Lists | Todoist (2 projects) ✅ | **on-device lists** default (no account) ✅; Todoist ✅; Home Assistant to-do ✅ (covers Google Tasks etc. connected to HA); Google Tasks; Microsoft To Do; Apple Reminders (CalDAV VTODO); 💭 Grocy, AnyList, Mealie | Any number of lists, user-named |

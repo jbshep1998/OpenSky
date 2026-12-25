@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Turn off when not used:** a new option in Settings → Screen turns the screen off after 5 minutes to 2 hours without
+  a touch, at any time of day. Off (Never) unless you choose a time. A running timer or the Browser page's
+  **Keep open** keeps it on.
 - **Due dates on lists:** an optional **Due date** when adding or editing an item. The list shows Today, Tomorrow or
   the date under it, in red once it has passed. Works with lists on the Pi, Todoist, and Home Assistant lists that
   support due dates (Google Tasks through Home Assistant does). Guide: [docs/configure.md](docs/configure.md#lists).
