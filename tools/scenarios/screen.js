@@ -41,6 +41,35 @@ module.exports = async (page, h, app) => {
   ok("a monitor that comes back on by itself → switched to Black screen + dim, and told", /turns itself back on/.test(msg) && dev.screenOff === "soft", { msg, screenOff: dev.screenOff });
   await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].wake()); await h.sleep(600);
 
+  // Turn off when not used: minutes without a touch are faked by backdating the sidebar's lastActivity
+  const device = () => JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "..", "out", "device.test.json"), "utf8"));
+  const choose = async (v) => {
+    await open();
+    await page.evaluate((v) => { const s = document.querySelector("[data-idleoff]"); s.value = v; s.dispatchEvent(new Event("change")); }, String(v));
+    await until(async () => device().idleOffMinutes === v && await page.evaluate((v) => MM.getModules().withClass("MMM-OpenSky-Settings")[0].state.settings.idleOffMinutes === v, v));
+    await page.evaluate(() => document.querySelector(".ost-x").click());
+  };
+  const idle = async (minutes) => {
+    await page.evaluate((m) => {
+      const settings = MM.getModules().withClass("MMM-OpenSky-Settings")[0];
+      settings.checkSchedule();   // the very first check only notes day or night
+      MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].lastActivity = Date.now() - m * 60000;
+      settings.checkSchedule();
+    }, minutes);
+    await h.sleep(600);
+    return asleep();
+  };
+  await choose(30);
+  ok("choosing 30 minutes saves idleOffMinutes to the device settings", device().idleOffMinutes === 30, device().idleOffMinutes);
+  ok("under 30 minutes without a touch → stays on", !(await idle(29)));
+  await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Timer")[0].addTimer(3600));
+  ok("a running timer keeps it on", !(await idle(31)));
+  await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Timer")[0].removeTimer(0));
+  ok("over 30 minutes without a touch → the screen sleeps", await idle(31));
+  await page.evaluate(() => MM.getModules().withClass("MMM-OpenSky-Sidebar")[0].wake()); await h.sleep(600);
+  await choose(0);
+  ok("Never → stays on", !(await idle(600)) && device().idleOffMinutes === 0);
+
   const f = Object.entries(R).filter(([, v]) => !v).map(([k]) => k);
   h.log(`SUMMARY: ${f.length ? "FAILED: " + f.join("; ") : "ALL CHECKS PASSED"} (${Object.keys(R).length} checks)`);
 };

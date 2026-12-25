@@ -39,6 +39,7 @@ module.exports = async (page, h) => {
 
   await slide("volume", 30);
   await page.evaluate(() => { window.__chime = 0; const t = MM.getModules().withClass("MMM-OpenSky-Timer")[0]; t.playChime = () => { window.__chime++; }; });
+  await page.evaluate(() => document.querySelector(".ost-test").scrollIntoView({ block: "center" })); await h.sleep(200);   // Sound can be below the fold
   await h.tap(".ost-test"); await h.sleep(200);
   const vol = await page.evaluate(() => [document.querySelector('.ost-value[data-for="volume"]').textContent, window.__chime, document.querySelectorAll(".ost-section")[2].textContent]);
   ok("volume slider + Test plays the timer chime; speaker named", vol[0] === "30%" && vol[1] === 1 && /Test speaker/.test(vol[2]), vol);

@@ -35,7 +35,8 @@ const DEFAULTS = {
   brightness: 100,
   eveningDim: { enabled: false, from: "19:00", level: 50 },
   sleep: { enabled: false, off: "22:00", on: "06:30" },
-  screenOff: "auto"       // how Sleep turns the screen off (lib/screen.js)
+  screenOff: "auto",      // how Sleep turns the screen off (lib/screen.js)
+  idleOffMinutes: 0       // screen off after this long without a touch, any time of day (0 = never)
 };
 
 const run = (cmd, args, timeout = 15000) => new Promise((resolve) => {
@@ -166,6 +167,7 @@ module.exports = NodeHelper.create({
       s.sleep = { enabled: "enabled" in z ? !!z.enabled : s.sleep.enabled, off: isTime(z.off) ? z.off : s.sleep.off, on: isTime(z.on) ? z.on : s.sleep.on };
     }
     if (screen.METHODS.includes(c.screenOff)) s.screenOff = c.screenOff;
+    if (Number.isFinite(c.idleOffMinutes)) s.idleOffMinutes = clamp(c.idleOffMinutes, 0, 240);
     if ("volume" in c && this.audio) {
       this.audio.volume = clamp(c.volume, 0, 100);
       if (DRY) this.fake.volume = this.audio.volume;
